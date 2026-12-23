@@ -3,6 +3,12 @@
 
   hplc_run.py vials  --vials 11:lysozyme 12:bsa:2 --method PI_SEC_RUN      (vial:name[:injections])
   hplc_run.py course --vial 11 --name mysample --hours 0 0.75 1.5 2.25 4 8 12 16 --method PI_SEC_RUN
+  hplc_run.py course --vial 11 --name mysample --waits 30 60 120           (standby minutes BETWEEN runs, then wash and inject)
+
+--hours counts from the first injection. --waits counts from the end of each run: pump off for that time, lamps also off
+if the wait is at least --lamp-off-after, then warm-up (only if the lamps were off), prime, inject.
+--start 22:30 makes the first injection at that time (tomorrow if it has passed). After each run the data is copied to
+/srv/hplc/data and plotted (--no-fetch to skip).
 
 Without --go it only prints the plan. --simulate plays the whole plan in seconds, without the instrument.
 --check prepares the first injection in the real ChemStation but switches nothing on and injects nothing.
@@ -12,14 +18,14 @@ started once and never repeated automatically.
 Before an injection after a pause: lamps on (warm-up), then pump on for the prime, then inject. In pauses that are long
 enough, pump and lamps are off. At the end, and after any fault, pump and lamps are switched off.
 """
-import argparse, csv, re, sys, time
-from make_methods import RUN_MIN
+import argparse, csv, os, re, subprocess, sys, time
+from make_methods import settings
 import pressure_test
 
 P = "C:\\Chem32\\1\\METHODS\\"
 SEQ = "C:\\Chem32\\1\\SEQUENCE\\"
 ROW = '_SEQUENCE[1], "SeqTable1"'
-FLOW = 0.8            # mL/min, as in the PI_ methods
+DATA = "/srv/hplc/data"
 TURNAROUND = 5        # min allowed for needle wash, injection, saving data and getting ready
 BUSY = ("PREPARING", "INJECTING", "RUN", "POSTRUN", "RAWDATA")
 MODS = ("PMP", "ALS", "THM", "DAD", "FLD")
@@ -47,8 +53,8 @@ class SimClock:
 
 class SimLink:
     """Behaves like ChemStation for the commands used here. fail='pressure' raises the pressure in the second run."""
-    def __init__(self, clock, fail=None):
-        self.c, self.fail, self.end, self.runs = clock, fail, 0, []
+    def __init__(self, clock, fail=None, run_min=40):
+        self.run_min = run_min; self.c, self.fail, self.end, self.runs = clock, fail, 0, []
         self.pump = self.lamp = False; self.vial = 1; self.meth = "OTHER.M"; self.seq = "DEF_LC.S"; self.row = {}; self.pump_min = 0; self.tp = 0
 
     def ask(self, cmd, wait=15):
@@ -56,7 +62,7 @@ class SimLink:
         busy = self.c.now() < self.end
         if cmd == "RunSequence":
             assert self.pump and self.lamp and not busy, "injected while not ready"
-            self.runs.append((self.c.now(), self.vial, cmd)); self.end = self.c.now() + RUN_MIN * 60 + 150
+            self.runs.append((self.c.now(), self.vial, cmd)); self.end = self.c.now() + self.run_min * 60 + 110
         elif cmd.startswith("LoadMethod"): self.meth = re.findall(r'"([^"]*)"', cmd)[1]
         elif cmd == "PumpAll ON": self.pump, self.tp = True, self.c.now()
         elif cmd == "PumpAll OFF":
@@ -74,7 +80,7 @@ class SimLink:
         elif "AcqStatus$" in cmd: return ("RUN" if busy else "PRERUN" if self.pump and self.lamp else "NOTREADY", "0")
         elif "_MethodOn" in cmd: return ("1|0" if busy else "0|0", "0")
         elif "_MethFile$" in cmd: return (self.meth, "0")
-        elif "StopTime_Time" in cmd: return ("", str(RUN_MIN))
+        elif "StopTime_Time" in cmd: return ("", str(self.run_min))
         elif "HighPressureLimit" in cmd: return ("", "40")
         elif 'Status[1], "Flow"' in cmd: return ("", "0.8" if self.pump else "0")
         elif '"Pressure"' in cmd:
@@ -89,7 +95,7 @@ class SimLink:
 class Runner:
     def __init__(self, link, clock, args, jobs):
         self.k, self.c, self.a, self.jobs = link, clock, args, jobs
-        self.t0 = None; self.on = {"pump": False, "lamp": False}; self.rows = []; self.cal = args.cal; self.stop_min = float(RUN_MIN)
+        self.t0 = None; self.on = {"pump": False, "lamp": False}; self.rows = []; self.cal = args.cal; self.stop_min, self.flow = args.run_min, args.flow
 
     def say(self, msg):
         rel = "" if self.t0 is None else f" (t = {(self.c.now() - self.t0) / 60:.1f} min)"
@@ -133,6 +139,27 @@ class Runner:
         if self.on[what] != on:
             self.do(f"{'PumpAll' if what == 'pump' else 'LampAll'} {'ON' if on else 'OFF'}")
             self.on[what] = on; self.say(f"{what} {'on' if on else 'off'}")
+            if what == "lamp": self.c.sleep(8); self.say(f"lamp state (UV|fluorescence): {self.lamps()}")
+
+    def lamps(self):
+        return self.text('ObjHdrText$(RCDAD1Status[1], "UVLampState") + "|" + ObjHdrText$(RCFLD1Status[1], "Lamp_State")')
+
+    def fetch(self):
+        """Copy the newest run to the Pi and plot it. A failure here never stops the series: the data stays on the PC."""
+        if self.a.simulate or self.a.no_fetch: return
+        done = f"{DATA}/copy_done.txt"
+        try:
+            time.sleep(10)
+            if os.path.exists(done): os.remove(done)
+            self.do('ExecNoWait "cmd /c Z:\\macros\\copy_data.bat"')
+            end = time.time() + 90
+            while not os.path.exists(done) and time.time() < end: time.sleep(1)
+            if not os.path.exists(done) or "exit 0" not in open(done).read(): raise OSError("the copy did not finish")
+            d = max(x for x in os.listdir(DATA) if x.startswith("PI_RUN ")); here = os.path.dirname(os.path.abspath(__file__))
+            p = subprocess.run([here + "/venv/bin/python", here + "/plot_run.py", f"{DATA}/{d}/001-0101.D"], capture_output=True, text=True, timeout=90)
+            self.say(f"data copied: {DATA}/{d}" + (", plotted" if p.returncode == 0 else ", PLOT FAILED: " + p.stderr[-200:]))
+        except (OSError, ValueError, subprocess.SubprocessError, Fault) as e:
+            self.say(f"data NOT copied ({e}); it is still on the PC")
 
     def wait_until(self, t):
         while (left := t - self.c.now()) > 0:
@@ -164,7 +191,7 @@ class Runner:
         self.do(f'LoadMethod "{P}", "{self.a.method}.M"')
         if self.text("_MethFile$").upper() != f"{self.a.method}.M".upper(): raise Fault("the method did not load")
         for m in ("PMP", "DAD", "FLD"): self.do(f"UploadRCMethod {m}1")      # otherwise old values are read
-        from make_methods import read, settings, show
+        from make_methods import read, show
         for (m, k), v in settings(self.a.method + ".M").items():
             if not self.a.simulate and (g := read(self, m, k, v)) != v:
                 raise Fault(f"{m}.{k} is {g} in the method, expected {show(v)}")
@@ -184,7 +211,7 @@ class Runner:
         name = f'{job["name"]}_v{job["vial"]}_{time.strftime("%y%m%d-%H%M", time.localtime(now))}'
         self.fill_row(job["vial"], name)
         self.ready(); p = self.check()
-        lamps = self.text('ObjHdrText$(RCDAD1Status[1], "UVLampState") + "|" + ObjHdrText$(RCFLD1Status[1], "Lamp_State")')
+        lamps = self.lamps()
         if lamps != "On|On": raise Fault(f"lamps are not both on (UV|fluorescence: {lamps})")
         now = self.c.now()
         self.t0 = self.t0 or now
@@ -209,7 +236,7 @@ class Runner:
         if self.active(): raise Fault("a run or sequence is active already")
         self.load_method()
         lead = (a.warmup + a.prime) * 60
-        start = self.c.now() + lead
+        start = max(self.c.now() + lead, a.first or 0)
         for i, job in enumerate(self.jobs):
             due = None if job["at"] is None else (start if self.t0 is None else self.t0 + job["at"] * 60)
             if i == 0: due = start
@@ -217,14 +244,21 @@ class Runner:
                 if not self.on["lamp"]:
                     self.wait_until(due - lead); self.switch("lamp", True)
                 self.wait_until(due - a.prime * 60)
-                self.switch("pump", True); self.say(f"prime: {a.prime} min, {a.prime * FLOW:g} mL")
+                self.switch("pump", True); self.say(f"prime: {a.prime} min, {a.prime * self.flow:g} mL")
             if due is not None: self.wait_until(due)
             self.inject(job, due)
             nxt = self.jobs[i + 1] if i + 1 < len(self.jobs) else None
-            if nxt and nxt["at"] is not None:
+            if nxt and "wait" in nxt:
+                self.switch("pump", False)
+                lamp_off = nxt["wait"] >= a.lamp_off_after
+                if lamp_off: self.switch("lamp", False)
+                nxt["at"] = (self.c.now() - self.t0) / 60 + nxt["wait"] + a.prime + (a.warmup if lamp_off else 0)
+                self.say(f"standby {nxt['wait']:g} min")
+            elif nxt and nxt["at"] is not None:
                 pump_off, lamp_off = pause((self.t0 + nxt["at"] * 60 - self.c.now()) / 60, a)
                 if pump_off: self.switch("pump", False)
                 if lamp_off: self.switch("lamp", False)
+            self.fetch()
 
     def off(self):
         for w, cmd in (("pump", "PumpAll OFF"), ("lamp", "LampAll OFF")):
@@ -236,7 +270,7 @@ class Runner:
                 self.say(f"!!! COULD NOT SWITCH {w.upper()} OFF ({e}). Go to the instrument.")
 
     def log(self):
-        d = "/srv/hplc/data" if not self.a.simulate else "/tmp"
+        d = DATA if not self.a.simulate else "/tmp"
         f = f"{d}/run_{time.strftime('%Y%m%d-%H%M%S')}.csv"
         with open(f, "w", newline="") as h:
             csv.writer(h).writerows([["data_name", "vial", "sample", "planned_min", "actual_min", "injected_at"], *self.rows])
@@ -244,12 +278,15 @@ class Runner:
 
 
 def plan(a, jobs):
-    from make_methods import settings
-    s = settings(a.method + ".M"); run = s[("PMP", "StopTime_Time")]; FLOW = s[("PMP", "Flow")]   # of this method
+    run, FLOW = a.run_min, a.flow
     print(f"method {a.method}, warm-up {a.warmup} min, prime {a.prime} min ({a.prime * FLOW:g} mL)\n inject at   vial  name")
     t = None; pump = a.prime
     print(f"          lamps on, warm up {a.warmup:g} min, then wash {a.prime * FLOW:g} mL")
     for j in jobs:
+        if "wait" in j:
+            off = j["wait"] >= a.lamp_off_after; at = t + run + 2 + j["wait"] + a.prime + (a.warmup if off else 0)
+            print(f"          standby {j['wait']:g} min: {'pump and lamps off, then warm up ' + format(a.warmup, 'g') + ' min and' if off else 'pump off, lamps stay on, then'} wash {a.prime * FLOW:g} mL")
+            print(f"{at / 60:6.2f} h  {j['vial']:5d}  {j['name']}"); pump += a.prime + run; t = at; continue
         want = 0 if t is None else j["at"]
         free = 0 if t is None else t + run + TURNAROUND
         at = free if want is None else max(want, free)
@@ -263,8 +300,9 @@ def plan(a, jobs):
         print(f"{at / 60:6.2f} h  {j['vial']:5d}  {j['name']}{late}")
         pump += run; t = at
     print("          end: pump off, lamps stay on" if a.keep_lamps else "          end: pump and lamps off")
+    if a.first: print("first injection planned at", time.strftime("%a %H:%M", time.localtime(max(a.first, time.time() + (a.warmup + a.prime) * 60))))
     print(f"total {(t + run) / 60:.1f} h after the first injection, about {pump * FLOW:.0f} mL buffer, "
-          f"{len(jobs)} injections. First injection {a.warmup + a.prime} min after starting.")
+          f"{len(jobs)} injections. First injection {a.warmup + a.prime:g} min after starting{" at the earliest" if a.first else ""}.")
 
 
 def main():
@@ -273,6 +311,9 @@ def main():
     ap.add_argument("--vials", nargs="+", default=[], help="vial:name[:injections]")
     ap.add_argument("--vial", type=int); ap.add_argument("--name", default="sample")
     ap.add_argument("--hours", nargs="+", type=float, default=[0, 0.75, 1.5, 2.25, 4, 8, 12, 16])
+    ap.add_argument("--waits", nargs="+", type=float, help="course: standby minutes between runs, instead of --hours")
+    ap.add_argument("--start", help="HH:MM, Pi clock: time of the first injection")
+    ap.add_argument("--no-fetch", action="store_true", help="do not copy and plot the data after each run")
     ap.add_argument("--method", default="PI_SEC_RUN", choices=["PI_SEC_RUN", "PI_SEC_FLSPEC", "PI_FIA_FLUOR"])
     ap.add_argument("--prime", type=float, default=10, help="min of flow before an injection after a pause (10 = 8 mL)")
     ap.add_argument("--warmup", type=float, default=45, help="min of lamp warm-up before the prime")
@@ -295,16 +336,26 @@ def main():
                 jobs.append({"vial": int(x[0]), "name": clean(x[1]) + (f"-{i + 1}" if len(x) == 3 else ""), "at": None})
     else:
         if a.vial is None: ap.error("course needs --vial")
+        if a.waits:
+            if min(a.waits) <= 0: ap.error("--waits must be above 0")
+            a.hours = [0]
         if a.hours != sorted(a.hours) or a.hours[0] != 0: ap.error("--hours must start at 0 and go up")
         jobs = [{"vial": a.vial, "name": f"{clean(a.name)}-{h:g}h".replace(".", "p"), "at": h * 60} for h in a.hours]
+        for i, w in enumerate(a.waits or []): jobs.append({"vial": a.vial, "name": f"{clean(a.name)}-{i + 2}-wait{w:g}m".replace(".", "p"), "at": None, "wait": w})
     if not jobs or any(not 1 <= j["vial"] <= 100 for j in jobs): ap.error("vials must be 1 to 100")
+    m = settings(a.method + ".M"); a.run_min, a.flow = m[("PMP", "StopTime_Time")], m[("PMP", "Flow")]; a.first = None
+    if a.start:
+        try: h = time.strptime(a.start, "%H:%M")
+        except ValueError: ap.error("--start must look like 22:30")
+        n = time.localtime(); a.first = time.mktime((n.tm_year, n.tm_mon, n.tm_mday, h.tm_hour, h.tm_min, 0, 0, 0, -1))
+        if a.first < time.time(): a.first = time.mktime((n.tm_year, n.tm_mon, n.tm_mday + 1, h.tm_hour, h.tm_min, 0, 0, 0, -1))
     a.cal = pressure_test.load()
     if a.sim_fault == "bed": a.cal = (10.0, 20.0)
     plan(a, jobs)
     print(f"pressure: tubing {a.cal[0]:.0f} bar per mL/min before the column, {a.cal[1]:.0f} in total; stops at {a.max_inlet:g} bar inlet or {a.max_bed:g} bar bed"
           if a.cal else f"pressure: tubing not measured (pressure_test.py), stops at {a.max_pressure:g} bar at the pump")
     if not (a.go or a.simulate or a.check): return print("Plan only. Add --simulate or --check to test it, --go to run it.")
-    if a.simulate: clock = SimClock(); link = SimLink(clock, a.sim_fault)
+    if a.simulate: clock = SimClock(); link = SimLink(clock, a.sim_fault, a.run_min)
     else:
         from hplc_health import Link
         clock = RealClock(); link = Link()

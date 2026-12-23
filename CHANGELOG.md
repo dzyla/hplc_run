@@ -24,3 +24,6 @@
 - **Added** `plot_run.py`, `copy_data.bat`, `list_data.bat` and `pc_health.bat`.
 - **Fixed:** the scheduler's time and buffer estimate now uses the chosen method, not always the SEC run.
 - **Second run** with diluted fluorescein: no overload. `plot_run.py` now takes the emission spectrum at the fluorescence peak.
+- **Added** `--waits`, `--start` and automatic copying and plotting to `hplc_run.py`; simulated, first test on the instrument
+  started 2026-12-23.
+- **Added** `CLAUDE.md` for agents and `APPLICATIONS.md`; `RUNBOOK.md` rewritten around the scheduler.

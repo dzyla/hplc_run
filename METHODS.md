@@ -49,7 +49,12 @@ Tested in simulation only.
 ```
 python3 hplc_run.py vials  --vials 11:proteinA 12:proteinB:2           # vial:name[:injections]
 python3 hplc_run.py course --vial 11 --name mysample                   # 0 0.75 1.5 2.25 4 8 12 16 h
+python3 hplc_run.py course --vial 11 --name mysample --waits 30 60 120  # standby minutes between the runs
 ```
+`--hours` counts from the first injection. `--waits` counts from the end of each run: the pump is off for that time, the lamps
+too if the wait is at least `--lamp-off-after` (30 min); then warm-up if the lamps were off, wash, inject.
+`--start 22:30` sets the time of the first injection. The data is copied to the Pi and plotted after each run.
+
 Add `--simulate` (no instrument), `--check` (real ChemStation, nothing switched on, no injection) or `--go` (real run).
 Start long runs inside `tmux`, so they survive a lost connection.
 

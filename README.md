@@ -2,13 +2,15 @@
 
 Agilent 1260 (ChemStation C.01.04 on a Windows 7 PC) reached through a Raspberry Pi 4.
 
-**Status: reading, creating methods and switching the pump work. The scheduler has passed simulation and the no-injection
-check, but has not run a real injection yet.**
+**Status: reading, creating methods, the line wash and single injections work on the instrument, with data copied and
+plotted. No column has been used yet. Test status of each part: `CHANGELOG.md`.**
 
 | File | What is in it |
 |---|---|
 | `README.md` | this file: the link, setup, faults, security |
 | `REMOTE-DESKTOP.md` | how to open the PC's desktop from your computer |
+| `CLAUDE.md` | rules and facts for AI agents working on this system |
+| `APPLICATIONS.md` | experiments this HPLC can do for protein work |
 | `RUNBOOK.md` | daily use: start, check, run, stop, shut down |
 | `REFERENCE.md` | commands, macros, Python functions, every readable field |
 | `REPORT-2026-12-23.md` | instrument state, health and method on that day |
@@ -45,10 +47,10 @@ Pi (Raspberry Pi OS / Debian). The rest of the documentation assumes the tools a
 git clone https://github.com/dzyla/hplc_run.git
 mkdir -p ~/hplc-gate && cp hplc_run/tools/*.py ~/hplc-gate/
 python3 -m venv ~/hplc-gate/venv
-~/hplc-gate/venv/bin/pip install pychemstation==0.10.13
+~/hplc-gate/venv/bin/pip install pychemstation==0.10.13 matplotlib
 sudo bash hplc_run/pi-setup/hplc-net.sh        # read it first: it replaces /etc/samba/smb.conf
 sudo smbpasswd -a hplc                         # the password the PC uses for the share
-cp hplc_run/macros/hplc_talk.mac /srv/hplc/macros/    # log out and in first, for the new group
+cp hplc_run/macros/* /srv/hplc/macros/    # log out and in first, for the new group
 ```
 The share needs `oplocks = no` and `level2 oplocks = no` under `[hplc]` (the script writes them). Without them Windows
 keeps reading a cached `cmd` and never sees commands from the Pi.
