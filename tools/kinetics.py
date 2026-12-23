@@ -10,7 +10,7 @@ F350/F330, fluorescence area, UV area, and A350/A280 (rises with turbidity, so w
 --fit exp: one exponential.   --fit unfold: two states, flat baselines, 25 C.   --signal picks the fitted column.
 Writes <name>_series.csv and <name>_series.png to /srv/hplc/data.
 """
-import argparse, glob, os, re, sys, time
+import argparse, glob, re, sys, time
 import numpy as np
 RT = 0.0019872 * 298.15        # kcal/mol
 

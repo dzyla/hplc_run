@@ -29,3 +29,6 @@
 - **Added** `CLAUDE.md` for agents and `APPLICATIONS.md`; `RUNBOOK.md` rewritten around the scheduler.
 - **Added** vial ranges, `--every`, `PI_FIA_TRP`, `kinetics.py` and `KINETICS.md`; not yet used with a protein.
 - **Added** `--setup column|nocolumn` and the printed guide.
+- **Added** `experiment.py` (samples x measurements x timing, `EX340>EM` picks the emission wavelength from an excitation scan),
+  scan methods named by wavelength, `make_methods.py --verify`, excitation support in `plot_run.py`. Simulated only.
+- **Changed:** `hplc_run.py` takes the method of each injection, refuses methods not verified on the PC, checks the plan's methods first.

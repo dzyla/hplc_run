@@ -12,6 +12,7 @@ All commands run on the Pi, in `~/hplc-gate`. The Pi cannot see leaks, empty bot
 ## 2. Check before a run
 - By eye: solvent and waste bottles, no leaks, purge valve closed, right column and flow direction, right vials, needle wash vial 2.
 - `python3 hplc_health.py`: no errors, pressure, temperatures.
+- `python3 make_methods.py --verify`: read-only; needed once after a method was created or changed.
 - After changing solvent: `python3 purge.py --valve-open` with the purge valve **open**; close it afterwards.
 - Before a column is fitted, and after changing tubing or buffer: `pressure_test.py` (see METHODS.md).
 

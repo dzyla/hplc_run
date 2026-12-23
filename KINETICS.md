@@ -33,6 +33,8 @@ Always write down the mixing times: the log has the injection times.
   compare the total peak area with the starting sample. Without a column, A350/A280 shows turbidity.
 - Flush GdnHCl and salt out of the system with water after the series.
 
+`experiment.py` (EXPERIMENTS.md) combines several measurements per sample, for example `--steps EM280 EM295`.
+
 ## Analysis
 ```
 venv/bin/python kinetics.py --name refold --x 5 13 21 29 --unit min --fit exp

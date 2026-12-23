@@ -6,7 +6,7 @@
 --to  end of the time axis (default: whole run)    --at  time of both spectra (default: the strongest point without overload)
 Overload: DAD above 1500 mAU is treated as not linear, FLD emission spectra at 12800 LU are at their ceiling.
 """
-import argparse, os
+import argparse, os, re
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt, numpy as np, rainbow
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -15,6 +15,9 @@ F = {f.name: f for f in rainbow.read(a.run).datafiles}
 INK, GREY, COL = "#191919", "#666666", ["#257de0", "#f47230", "#00b894"]
 plt.rcParams.update({"font.size": 10, "axes.edgecolor": "#c8c8c8", "axes.labelcolor": GREY, "xtick.color": GREY, "ytick.color": GREY,
     "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": "#ececec", "axes.axisbelow": True, "text.color": INK})
+acq = open(os.path.join(a.run, "acq.txt"), "rb").read()
+EXC = bool(re.search(r"Multi\s*Excitation", acq.decode("utf-16" if acq[:2] in (b"\xff\xfe", b"\xfe\xff") else "latin1", "replace")))
+KIND = "excitation" if EXC else "emission"
 D, E, X = F.get("DAD1.UV"), F.get("FLD1.UV"), F.get("FLD1A.ch")
 out = os.path.join(os.path.dirname(os.path.abspath(a.run)), os.path.basename(a.run)[:-2])
 fig, ax = plt.subplots(2, 2, figsize=(12, 8), dpi=130); ax = ax.ravel()
@@ -67,9 +70,9 @@ if E:
     m = np.where(E.xlabels > clip[-1][1] if clip else True, E.data.max(1), -1)     # the FLD peak comes after the DAD peak
     i = np.argmin(abs(E.xlabels - a.at)) if a.at else int(m.argmax()); w = E.ylabels.astype(float); y = E.data[i]
     at["em"] = (E.xlabels[i], w[y.argmax()], y.max())
-    ax[3].plot(w, y, color=COL[0], lw=2); np.savetxt(f"{out}_emission_spectrum.csv", np.c_[w, y], "%.4f", ",", header="nm,LU", comments="")
+    ax[3].plot(w, y, color=COL[0], lw=2); np.savetxt(f"{out}_{KIND}_spectrum.csv", np.c_[w, y], "%.4f", ",", header="nm,LU", comments="")
     ax[3].annotate(f"{at['em'][1]:.0f} nm", at["em"][1:], xytext=(6, 4), textcoords="offset points")
-T = ["Absorbance", f"Fluorescence, excitation {ex} nm, emission {em} nm", f"Absorbance spectrum at {at['abs'][0]:.2f} min" if D else "", f"Emission spectrum at {at['em'][0]:.2f} min, excitation {ex} nm" if E else ""]
+T = ["Absorbance", f"Fluorescence, excitation {ex} nm, emission {em} nm", f"Absorbance spectrum at {at['abs'][0]:.2f} min" if D else "", (f"Excitation spectrum at {at['em'][0]:.2f} min, emission {em} nm" if EXC else f"Emission spectrum at {at['em'][0]:.2f} min, excitation {ex} nm") if E else ""]
 for x, title, xl, yl in zip(ax, T, ("time (min)",) * 2 + ("wavelength (nm)",) * 2, ("mAU", "LU", "mAU", "LU")):
     x.set_title(title, loc="left", fontsize=11, color=INK); x.set_xlabel(xl); x.set_ylabel(yl)
     if xl[0] == "t": x.set_xlim(0, end)

@@ -11,6 +11,7 @@ plotted. No column has been used yet. Test status of each part: `CHANGELOG.md`.*
 | `REMOTE-DESKTOP.md` | how to open the PC's desktop from your computer |
 | `CLAUDE.md` | rules and facts for AI agents working on this system |
 | `APPLICATIONS.md` | experiments this HPLC can do for protein work |
+| `EXPERIMENTS.md` | samples x measurements x timing, scan methods named by wavelength |
 | `KINETICS.md` | refolding, unfolding and aggregation series |
 | `HPLC-quick-guide.pdf` | two pages to print and keep at the instrument |
 | `RUNBOOK.md` | daily use: start, check, run, stop, shut down |
@@ -21,8 +22,9 @@ plotted. No column has been used yet. Test status of each part: `CHANGELOG.md`.*
 | `tools/hplc_run.py` | runs a list of vials, or one vial over time, with waits, warm-up and wash |
 | `tools/pressure_test.py` | measures the tubing, to calculate the pressure on the column |
 | `tools/plot_run.py` | plots a run: traces, absorbance and emission spectrum |
-| `macros/copy_data.bat`, `list_data.bat` | copy the newest run to the Pi, list runs |
+| `macros/copy_data.bat`, `list_data.bat`, `list_methods.bat` | copy the newest run to the Pi, list runs |
 | `macros/pc_health.bat` | read-only health check of the Windows PC |
+| `tools/experiment.py` | combines vials, measurements and timing; can pick the emission wavelength from an excitation scan |
 | `tools/kinetics.py` | compares a series of injections, with fits |
 | `tools/make_quickstart.py` | makes the printed guide |
 | `tools/purge.py` | washes the solvent line with the purge valve open |

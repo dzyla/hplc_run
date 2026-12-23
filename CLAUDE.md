@@ -37,6 +37,8 @@ python3 hplc_run.py course --vial 11 --name x --hours 0 0.75 1.5 2.25 4 8 12 16 
 python3 hplc_run.py course --vial 11 --name x --waits 30 60 120                    # standby minutes between runs
 python3 hplc_run.py vials  --setup nocolumn --vials 11-20:gdn --every 8   # series, see KINETICS.md
 venv/bin/python kinetics.py --name gdn # compare a series
+python3 experiment.py --setup nocolumn --vials 11-20:gdn --steps EX340 EM295 --every 14   # see EXPERIMENTS.md
+python3 make_methods.py --verify       # read-only: record which PI_ methods on the PC match their definitions
 python3 make_methods.py                # list the PI_ methods; --write NAME.M creates or rewrites them
 python3 purge.py --valve-open          # wash the solvent line, purge valve OPEN
 python3 pressure_test.py before|total  # tubing pressure, NO column
@@ -58,6 +60,11 @@ L.ask('response$ = AcqStatus$')                                # ("PRERUN", "0")
 L.ask('response_num = ObjHdrVal(RCPMP1Status[1], "Pressure")')  # None means ChemStation refused; then read _ErrMsg$
 ```
 A command that never answers calls `sys.exit`: usually a box is open on the PC.
+
+## Before a real run
+`hplc_run.py` and `experiment.py` refuse any method that is not recorded in `~/hplc-gate/methods_on_pc.json` (local state, not in
+git). Create it with `make_methods.py --write NAME.M` (one OK click on the PC), then `make_methods.py --verify`. Scan methods are
+named by wavelength: `PI_FIA_EM295`, `PI_FIA_EX340` (EXPERIMENTS.md).
 
 ## Traps that cost time
 - Register names **without quotes**: `RCPMP1Status[1]`. Modules: PMP1, ALS1, THM1, DAD1, FLD1; `...Status`, `...Method`, `...Config`.
