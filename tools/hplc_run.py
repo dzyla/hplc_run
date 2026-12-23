@@ -217,7 +217,7 @@ class Runner:
         seq, meth = self.text("_SeqFile$"), self.text("_MethFile$")
         self.load_methods(); self.fill_row(self.jobs[0]["vial"], self.jobs[0]["name"] + "_check", self.jobs[0]["method"])
         p = self.check()
-        self.say(f"check passed: {len(set(j["method"] for j in self.jobs))} method(s) load correctly, vial {self.jobs[0]['vial']} set, no module errors, pressure {p:.0f}")
+        self.say(f"check passed: {len(set([j["method"] for j in self.jobs] + getattr(self.a, "extra_methods", [])))} method(s) load and match their definitions, vial {self.jobs[0]['vial']} set, no module errors, pressure {p:.0f}")
         self.do(f'LoadSequence "{SEQ}", "{seq}"'); self.do(f'LoadMethod "{P}", "{meth}"')
         self.say(f"put back: {self.text('_MethFile$')}, {self.text('_SeqFile$')}; pump {self.text('ObjHdrText$(RCPMP1Status[1], "RunState")')}")
 

@@ -35,3 +35,5 @@
 - **Added** `tests/run_tests.py` (29 checks, 3 s, simulator only; three deliberate breaks of safety features were caught) and a GitHub
   workflow that runs it. Every run now writes a JSON record (options, method settings, injections, events) and a pressure trace.
 - **Tested on the instrument:** waits of 1 and 2 min, automatic copy and plot after each run, lamps off from the Pi. See METHODS.md (wait test).
+- **Tested on the instrument:** `make_methods.py --verify` (5 methods match), six new methods written and read back (TRP, PROT, EM280, EM290,
+  EM295, EX340), `experiment.py --check` passed. **Fixed:** the setting is `MultiWavelengthMode`; `make_methods.py` stops on a setting that does not exist.

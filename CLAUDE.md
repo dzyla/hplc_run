@@ -73,6 +73,9 @@ git). Create it with `make_methods.py --write NAME.M` (one OK click on the PC), 
 named by wavelength: `PI_FIA_EM295`, `PI_FIA_EX340` (EXPERIMENTS.md).
 
 ## Traps that cost time
+- **ChemStation accepts any setting name and any value**, even "Nonsense", and invents a field that does not exist (it stays until
+  ChemStation restarts). A successful `SetObjHdrText` proves nothing: only reading the saved method back from disk does. The FLD mode
+  setting is `MultiWavelengthMode`, not `MultiWavelength_Mode`. `make_methods.py` reads a field first and stops if it does not exist.
 - Register names **without quotes**: `RCPMP1Status[1]`. Modules: PMP1, ALS1, THM1, DAD1, FLD1; `...Status`, `...Method`, `...Config`.
 - `LoadMethod` does not refresh `RC*Method`: run `UploadRCMethod PMP1` before reading, `DownloadRCMethod PMP1` after editing
   and before `SaveMethod`. To verify a saved method, load **another** method first, then reload it. Otherwise you compare

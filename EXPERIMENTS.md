@@ -1,9 +1,10 @@
 # Experiments: samples x measurements x timing
 
-**Status: simulated only.** `hplc_run.py` (waits, `--every`, copying and plotting) has run on the instrument; `experiment.py` and the
-scan methods have not. Two things are not confirmed yet: the value of the FLD setting that switches to excitation scans
-(`EX_MODE` in `make_methods.py`; `make_methods.py --write` refuses with a message if ChemStation does not accept it), and how
-excitation spectra are stored in the data (`plot_run.py` and the `>EM` step assume the same layout as emission spectra).
+**Status (2026-12-23):** `hplc_run.py` (waits, `--every`, copying and plotting) has run on the instrument. On the PC, created and read
+back from disk: `PI_FIA_TRP`, `PI_FIA_PROT`, `PI_FIA_EM280`, `EM290`, `EM295`, `PI_FIA_EX340` (the excitation setting
+`MultiWavelengthMode = MultiExcitation` took). `experiment.py --check` passed on the real ChemStation (methods load and match, vial set,
+nothing switched on). **No scan has been injected yet**, so it is not known how excitation spectra are stored in the data:
+`plot_run.py` and the `>EM` step assume the same layout as emission spectra and stop with a message if they do not find it.
 
 ## Building blocks (methods)
 Any scan can be named by its wavelength; `make_methods.py --write NAME.M` then creates it on the PC (one OK click each).

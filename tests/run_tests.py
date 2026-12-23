@@ -67,6 +67,12 @@ def units():
     for nm in range(290, 701):
         f = mm.scan(f"PI_FIA_EX{nm}.M")["FLD"]
         if not (230 <= f["Spectra_Excitation_From"] < f["Spectra_Excitation_To"] <= nm - 15): bad.append(f"EX{nm} range {f['Spectra_Excitation_From']}-{f['Spectra_Excitation_To']}")
+    for nm in (280, 295, 340):                     # the mode setting has one real name; a made-up name is silently accepted by ChemStation
+        for n, mode in ((f"PI_FIA_EM{nm}.M", "MultiEmission"), (f"PI_FIA_EX{nm}.M", "MultiExcitation")):
+            if nm == 280 and n.startswith("PI_FIA_EX") : continue
+            f = mm.settings(n)
+            if f.get(("FLD", "MultiWavelengthMode")) != mode: bad.append(f"{n} must set MultiWavelengthMode = {mode}")
+            if any(k[1] == "MultiWavelength_Mode" for k in f): bad.append(f"{n} uses the invented name MultiWavelength_Mode")
     for n in ("PI_FIA_EM229.M", "PI_FIA_EM601.M", "PI_FIA_EX289.M", "PI_FIA_EM295_G19.M", "PI_XYZ_EM295.M", "PI_FIA_EM29.M"):
         if mm.scan(n) is not None: bad.append(f"{n} should be refused")
     for n in mm.METHODS:                           # fixed methods: pump limit and flow stay inside the column limits

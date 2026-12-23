@@ -22,7 +22,7 @@ FLOW = 0.8                     # mL/min
 # tubing, bed and detectors, so 40 bar at the pump keeps both below their limits.
 MAX_BAR = 40
 RUN_MIN = 40                   # 32 mL = 1.3 column volumes, so salt and small molecules leave the column too
-EX_MODE = "MultiExcitation"    # not confirmed on the instrument yet
+EX_MODE = "MultiExcitation"    # same pattern as the "MultiEmission" that ChemStation reports; proven only by reading a saved method back
 BASE = "PI_BACKUP_1223.M"      # copy of the method that was loaded on 2026-12-23; every method starts from it
 
 COMMON = {
@@ -74,11 +74,11 @@ def scan(name):
     up = lambda v: int(-(-v // 5) * 5)
     if kind == "EM":
         lo = max(up(nm + 12), 290); hi = min(lo + 160, 700, 2 * nm - 20)
-        fld = {"Signal_Excitation_Wavelength": nm, "Signal_Emission_Wavelength": max(340, lo) if nm < 310 else lo + 15,
+        fld = {"MultiWavelengthMode": "MultiEmission", "Spectra_Excitation_Mode": "None", "Signal_Excitation_Wavelength": nm, "Signal_Emission_Wavelength": max(340, lo) if nm < 310 else lo + 15,
                "Spectra_Emission_Mode": "All", "Spectra_Emission_From": lo, "Spectra_Emission_To": hi, "Spectra_Emission_Step": 5}
     else:
         lo, hi = max(230, up(nm / 2 + 20)), nm // 5 * 5 - 20
-        fld = {"MultiWavelength_Mode": EX_MODE, "Signal_Excitation_Wavelength": max(280, lo) if hi >= 280 else hi, "Signal_Emission_Wavelength": nm,
+        fld = {"MultiWavelengthMode": EX_MODE, "Spectra_Emission_Mode": "None", "Signal_Excitation_Wavelength": max(280, lo) if hi >= 280 else hi, "Signal_Emission_Wavelength": nm,
                "Spectra_Excitation_Mode": "All", "Spectra_Excitation_From": lo, "Spectra_Excitation_To": hi, "Spectra_Excitation_Step": 5}
     top = max(400, min(600, (hi if kind == "EX" else nm) + 60))
     return {"PMP": {"StopTime_Time": 3 if fia else RUN_MIN, "Flow": 0.4 if fia else FLOW},
@@ -184,7 +184,9 @@ def main():
             sys.exit("the copy is not active: stopped before changing anything")
         changed = set()
         for (m, k), v in want.items():
-            if read(link, m, k, v) != v:
+            cur = read(link, m, k, v)
+            if cur is None: sys.exit(f"{m}.{k} does not exist in ChemStation (it would be invented, not set): stopped, the copy {name} is unfinished")
+            if cur != v:
                 changed.add(m)
                 do(f'SetObjHdrText RC{m}1Method[1], "{k}", "{v}"' if isinstance(v, str) else
                    f'SetObjHdrVal RC{m}1Method[1], "{k}", {v:g}')
