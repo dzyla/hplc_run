@@ -37,6 +37,13 @@ METHODS = {
                        "FLD": {"Signal_Excitation_Wavelength": 490, "Signal_Emission_Wavelength": 515, "PMTGain": 5,
                                "Spectra_Emission_Mode": "All",
                                "Spectra_Emission_From": 500, "Spectra_Emission_To": 650, "Spectra_Emission_Step": 5}},
+    # flow injection of protein without a column: tryptophan fluorescence (295 nm excites Trp, hardly Tyr), 350 nm shows turbidity
+    "PI_FIA_TRP.M": {"PMP": {"StopTime_Time": 3, "Flow": 0.4},
+                     "DAD": {"SpectraAcquisition_Mode": "All", "SpectraAcquisition_From": 230,
+                             "SpectraAcquisition_To": 400, "SpectraAcquisition_Step": 2},
+                     "FLD": {"Signal_Excitation_Wavelength": 295, "Signal_Emission_Wavelength": 340, "PMTGain": 10,
+                             "Spectra_Emission_Mode": "All",
+                             "Spectra_Emission_From": 305, "Spectra_Emission_To": 450, "Spectra_Emission_Step": 5}},
     "PI_PURGE.M": {"PMP": {"HighPressureLimit": 20, "StopTime_Time": 10}},   # only for purge.py, purge valve open
     "PI_SEC_PRIME.M": {"PMP": {"StopTime_Time": 10}},      # 8 mL
 }

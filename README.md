@@ -11,6 +11,7 @@ plotted. No column has been used yet. Test status of each part: `CHANGELOG.md`.*
 | `REMOTE-DESKTOP.md` | how to open the PC's desktop from your computer |
 | `CLAUDE.md` | rules and facts for AI agents working on this system |
 | `APPLICATIONS.md` | experiments this HPLC can do for protein work |
+| `KINETICS.md` | refolding, unfolding and aggregation series |
 | `RUNBOOK.md` | daily use: start, check, run, stop, shut down |
 | `REFERENCE.md` | commands, macros, Python functions, every readable field |
 | `REPORT-2026-12-23.md` | instrument state, health and method on that day |
@@ -21,6 +22,7 @@ plotted. No column has been used yet. Test status of each part: `CHANGELOG.md`.*
 | `tools/plot_run.py` | plots a run: traces, absorbance and emission spectrum |
 | `macros/copy_data.bat`, `list_data.bat` | copy the newest run to the Pi, list runs |
 | `macros/pc_health.bat` | read-only health check of the Windows PC |
+| `tools/kinetics.py` | compares a series of injections, with fits |
 | `tools/purge.py` | washes the solvent line with the purge valve open |
 | `METHODS.md` | the SEC methods, column limits, scheduler and time course |
 | `tools/hplc_gate.py` | sends one query or command |

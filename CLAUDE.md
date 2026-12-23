@@ -35,6 +35,8 @@ python3 hplc_health.py --method        # the loaded method
 python3 hplc_run.py vials  --vials 11:proteinA 12:proteinB:2 --method PI_SEC_RUN
 python3 hplc_run.py course --vial 11 --name x --hours 0 0.75 1.5 2.25 4 8 12 16     # from the first injection
 python3 hplc_run.py course --vial 11 --name x --waits 30 60 120                    # standby minutes between runs
+python3 hplc_run.py vials  --vials 11-20:gdn --method PI_FIA_TRP --every 8         # series, see KINETICS.md
+venv/bin/python kinetics.py --name gdn # compare a series
 python3 make_methods.py                # list the PI_ methods; --write NAME.M creates or rewrites them
 python3 purge.py --valve-open          # wash the solvent line, purge valve OPEN
 python3 pressure_test.py before|total  # tubing pressure, NO column
@@ -44,7 +46,8 @@ venv/bin/python plot_run.py "/srv/hplc/data/PI_RUN .../001-0101.D" --to 1
 More options: `--start 22:30`, `--keep-lamps`, `--prime`, `--warmup`, `--lamp-off-after`, `--no-fetch`. Start long runs in `tmux`.
 
 Methods: `PI_SEC_RUN` (0.8 mL/min, 40 min, UV 280/260/350, FLD 280/340), `PI_SEC_FLSPEC` (same with emission spectra),
-`PI_SEC_PRIME`, `PI_FIA_FLUOR` (fluorescein, no column, 0.4 mL/min, 5 min), `PI_PURGE` (only for purge.py).
+`PI_SEC_PRIME`, `PI_FIA_FLUOR` (fluorescein, no column, 0.4 mL/min, 5 min), `PI_PURGE` (only for purge.py),
+`PI_FIA_TRP` (protein fluorescence, no column; check that it exists on the PC first). Vial 2 is the needle wash.
 
 ## Talking to ChemStation from Python
 ```python

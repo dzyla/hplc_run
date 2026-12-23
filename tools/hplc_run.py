@@ -2,6 +2,7 @@
 """Run Superdex SEC injections through ChemStation: a list of vials, or one vial over time.
 
   hplc_run.py vials  --vials 11:lysozyme 12:bsa:2 --method PI_SEC_RUN      (vial:name[:injections])
+  hplc_run.py vials  --vials 11-20:refold --method PI_FIA_TRP --every 8    (vials 11 to 20, one injection every 8 min)
   hplc_run.py course --vial 11 --name mysample --hours 0 0.75 1.5 2.25 4 8 12 16 --method PI_SEC_RUN
   hplc_run.py course --vial 11 --name mysample --waits 30 60 120           (standby minutes BETWEEN runs, then wash and inject)
 
@@ -26,7 +27,8 @@ P = "C:\\Chem32\\1\\METHODS\\"
 SEQ = "C:\\Chem32\\1\\SEQUENCE\\"
 ROW = '_SEQUENCE[1], "SeqTable1"'
 DATA = "/srv/hplc/data"
-TURNAROUND = 5        # min allowed for needle wash, injection, saving data and getting ready
+WASH_VIAL = 2         # needle wash, set in the methods
+TURNAROUND = 3        # min allowed for needle wash, injection, saving data and getting ready
 BUSY = ("PREPARING", "INJECTING", "RUN", "POSTRUN", "RAWDATA")
 MODS = ("PMP", "ALS", "THM", "DAD", "FLD")
 
@@ -314,7 +316,8 @@ def main():
     ap.add_argument("--waits", nargs="+", type=float, help="course: standby minutes between runs, instead of --hours")
     ap.add_argument("--start", help="HH:MM, Pi clock: time of the first injection")
     ap.add_argument("--no-fetch", action="store_true", help="do not copy and plot the data after each run")
-    ap.add_argument("--method", default="PI_SEC_RUN", choices=["PI_SEC_RUN", "PI_SEC_FLSPEC", "PI_FIA_FLUOR"])
+    ap.add_argument("--method", default="PI_SEC_RUN", choices=["PI_SEC_RUN", "PI_SEC_FLSPEC", "PI_FIA_FLUOR", "PI_FIA_TRP"])
+    ap.add_argument("--every", type=float, help="vials: minutes from one injection to the next (default: as fast as possible)")
     ap.add_argument("--prime", type=float, default=10, help="min of flow before an injection after a pause (10 = 8 mL)")
     ap.add_argument("--warmup", type=float, default=45, help="min of lamp warm-up before the prime")
     ap.add_argument("--lamp-off-after", type=float, default=30, help="lamps go off if they would stay off at least this many min")
@@ -332,8 +335,14 @@ def main():
         for v in a.vials:
             x = v.split(":")
             if len(x) not in (2, 3): ap.error(f"use vial:name[:injections], not {v}")
-            for i in range(int(x[2]) if len(x) == 3 else 1):
-                jobs.append({"vial": int(x[0]), "name": clean(x[1]) + (f"-{i + 1}" if len(x) == 3 else ""), "at": None})
+            lo, _, hi = x[0].partition("-")
+            for vial in range(int(lo), int(hi or lo) + 1):
+                for i in range(int(x[2]) if len(x) == 3 else 1):
+                    jobs.append({"vial": vial, "name": clean(x[1]) + (f"-{i + 1}" if len(x) == 3 else ""), "at": None})
+        if a.every:
+            need = settings(a.method + ".M")[("PMP", "StopTime_Time")] + TURNAROUND
+            if a.every < need: ap.error(f"--every must be at least {need:g} min with {a.method}")
+            for i, j in enumerate(jobs): j["at"] = i * a.every
     else:
         if a.vial is None: ap.error("course needs --vial")
         if a.waits:
@@ -349,6 +358,7 @@ def main():
         except ValueError: ap.error("--start must look like 22:30")
         n = time.localtime(); a.first = time.mktime((n.tm_year, n.tm_mon, n.tm_mday, h.tm_hour, h.tm_min, 0, 0, 0, -1))
         if a.first < time.time(): a.first = time.mktime((n.tm_year, n.tm_mon, n.tm_mday + 1, h.tm_hour, h.tm_min, 0, 0, 0, -1))
+    if any(j["vial"] == WASH_VIAL for j in jobs): ap.error(f"vial {WASH_VIAL} is the needle wash vial, not a sample")
     a.cal = pressure_test.load()
     if a.sim_fault == "bed": a.cal = (10.0, 20.0)
     plan(a, jobs)
