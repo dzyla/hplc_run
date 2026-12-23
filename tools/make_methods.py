@@ -30,6 +30,14 @@ METHODS = {
     "PI_SEC_RUN.M": {"PMP": {"StopTime_Time": RUN_MIN}},
     "PI_SEC_FLSPEC.M": {"PMP": {"StopTime_Time": RUN_MIN},
                         "FLD": {"Spectra_Emission_From": 300, "Spectra_Emission_To": 450, "Spectra_Emission_Step": 5}},
+    # flow injection without a column: fluorescein absorbs near 490 nm and emits near 515 nm at pH 7.4
+    "PI_FIA_FLUOR.M": {"PMP": {"StopTime_Time": 3},
+                       "DAD": {"Signal_Wavelength": 490, "SpectraAcquisition_Mode": "All", "SpectraAcquisition_From": 220,
+                               "SpectraAcquisition_To": 600, "SpectraAcquisition_Step": 2},
+                       "FLD": {"Signal_Excitation_Wavelength": 490, "Signal_Emission_Wavelength": 515, "PMTGain": 5,
+                               "Spectra_Emission_Mode": "All",
+                               "Spectra_Emission_From": 500, "Spectra_Emission_To": 650, "Spectra_Emission_Step": 5}},
+    "PI_PURGE.M": {"PMP": {"HighPressureLimit": 20, "StopTime_Time": 10}},   # only for purge.py, purge valve open
     "PI_SEC_PRIME.M": {"PMP": {"StopTime_Time": 10}},      # 8 mL
 }
 
@@ -38,22 +46,31 @@ def settings(name):
     out = {}
     for src in (COMMON, METHODS[name]):
         for m, kv in src.items():
-            out.update({(m, k): float(v) for k, v in kv.items()})
+            out.update({(m, k): v if isinstance(v, str) else float(v) for k, v in kv.items()})
     return out
+
+
+def show(v):
+    return v if isinstance(v, str) else f"{v:g}"
+
+
+def read(link, m, k, like):
+    """Read one setting as text or number, whichever `like` is."""
+    if isinstance(like, str):
+        r = link.ask(f'response$ = ObjHdrText$(RC{m}1Method[1], "{k}")')
+        return r[0] if r else None
+    r = link.ask(f'response_num = ObjHdrVal(RC{m}1Method[1], "{k}")')
+    return float(r[1]) if r else None
 
 
 def main():
     if "--write" not in sys.argv:
         for n in METHODS:
-            print(n, *(f"  {m}.{k} = {v:g}" for (m, k), v in settings(n).items()), sep="\n")
+            print(n, *(f"  {m}.{k} = {show(v)}" for (m, k), v in settings(n).items()), sep="\n")
         return
     from hplc_health import Link
     link = Link()
     text = lambda e: (link.ask("response$ = " + e) or [None])[0]
-
-    def get(m, k):
-        r = link.ask(f'response_num = ObjHdrVal(RC{m}1Method[1], "{k}")')
-        return float(r[1]) if r else None
 
     def do(cmd, wait=60):
         if not link.ask(cmd, wait=wait):
@@ -78,18 +95,19 @@ def main():
             sys.exit("the copy is not active: stopped before changing anything")
         changed = set()
         for (m, k), v in want.items():
-            if get(m, k) != v:
+            if read(link, m, k, v) != v:
                 changed.add(m)
-                do(f'SetObjHdrVal RC{m}1Method[1], "{k}", {v:g}')
+                do(f'SetObjHdrText RC{m}1Method[1], "{k}", "{v}"' if isinstance(v, str) else
+                   f'SetObjHdrVal RC{m}1Method[1], "{k}", {v:g}')
         for m in sorted(changed):
             do(f"DownloadRCMethod {m}1")
         print(f"saving {name}: click OK if ChemStation shows a parameter mismatch box", flush=True)
         do(f'SaveMethod "{P}", "{name}", "Settings from make_methods.py"', wait=900)
         load(BASE)
-        if all(get(m, k) == v for (m, k), v in want.items()):
+        if all(read(link, m, k, v) == v for (m, k), v in want.items()):
             sys.exit("the base method shows the new values: the read-back cannot be trusted, stopped")
         load(name)
-        diff = {f"{m}.{k}": (v, g) for (m, k), v in want.items() if (g := get(m, k)) != v}
+        diff = {f"{m}.{k}": (v, g) for (m, k), v in want.items() if (g := read(link, m, k, v)) != v}
         bad += bool(diff)
         print(name, "DIFFERENT (wanted, found): " + str(diff) if diff else f"saved and verified, {len(want)} settings", flush=True)
     load(BASE)

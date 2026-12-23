@@ -19,10 +19,19 @@ scheduler stops at 30 bar. Measure the normal pressure on your system and set `-
 | `PI_SEC_RUN` | normal run | 0.8 mL/min, 40 min (32 mL, 1.3 column volumes), 20 uL; UV 280, 260, 350 nm; fluorescence 280 -> 340 nm |
 | `PI_SEC_FLSPEC` | run with protein emission spectra | the same, plus emission spectra 300-450 nm, step 5, across peaks |
 | `PI_SEC_PRIME` | 8 mL wash | 0.8 mL/min, 10 min |
+| `PI_FIA_FLUOR` | fluorescein, **no column** | 0.8 mL/min, 3 min; UV 490, 260, 350 nm and spectra 220-600 nm; fluorescence 490 -> 515 nm and spectra 500-650 nm; gain 5 |
+| `PI_PURGE` | used by `purge.py` only | never run it with a column |
 
 Pump limit 40 bar, flow ramp 1 mL/min per minute, needle wash in vial 2. All were compared with the saved files after
 loading a different method first. Change them in `make_methods.py`, then run `python3 make_methods.py --write NAME.M`.
 Click OK if ChemStation shows a parameter mismatch box while saving.
+
+## Open problems (2026-12-23)
+- **`PI_SEC_PRIME` on the PC is wrong: 5 mL/min.** The first version of `purge.py` changed it in memory and the save box
+  stored it. **Do not use it with a column** until it is rewritten with `make_methods.py --write PI_SEC_PRIME.M`.
+- **High pressure without a column:** 28 bar at 0.6 mL/min, purge valve closed. Find the restriction before fitting a column.
+- **The DAD lamp does not switch on from the Pi.** `LampAll ON` and `PrepRun` are accepted but the lamp stays off;
+  `LIDoOperation` does not exist here. The scheduler refuses to inject without the lamp.
 
 ## Scheduler
 ```

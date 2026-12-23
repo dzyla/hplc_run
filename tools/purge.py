@@ -4,7 +4,8 @@
   purge.py --valve-open [--flow 5] [--minutes 5]
 
 Starts at 0.5 mL/min and goes up only if the pressure stays near zero, which shows that the valve is open. Any higher
-pressure stops the pump. The pump's own limit is set to 20 bar for the wash. Nothing is saved in a method.
+pressure stops the pump. The pump's own limit is set to 20 bar for the wash. It uses its own method, PI_PURGE.M, because
+ChemStation may offer to save the wash settings (5 mL/min) into whatever method is loaded.
 """
 import argparse, sys, time
 from hplc_health import Link
@@ -55,8 +56,8 @@ def hold(seconds, limit, flow):
 code = 0; begun = False
 try:
     if text("VAL$(_MethodOn) + VAL$(_SequenceOn)") != "00": raise RuntimeError("a run is active")
-    do(f'LoadMethod "{mm.P}", "PI_SEC_PRIME.M"')
-    if text("_MethFile$") != "PI_SEC_PRIME.M": raise RuntimeError("method did not load")
+    do(f'LoadMethod "{mm.P}", "PI_PURGE.M"')
+    if text("_MethFile$") != "PI_PURGE.M": raise RuntimeError("method did not load")
     do("UploadRCMethod PMP1")
     if num('ObjHdrVal(RCPMP1Method[1], "PumpChannel_CompositionPercentage")') != 100: raise RuntimeError("channel A is not 100 %")
     setp(HighPressureLimit=20, MaximumFlowRamp=20, Flow=0.5)
@@ -79,7 +80,7 @@ finally:
             except (RuntimeError, SystemExit) as e: say("pump off failed:", e)
         else: say("!!! PUMP MAY STILL BE ON: switch it off at the instrument"); code = 2
         try:
-            do(f'LoadMethod "{mm.P}", "PI_SEC_PRIME.M"'); do("UploadRCMethod PMP1")
-            say("back to 0.8 mL/min settings:", num('ObjHdrVal(RCPMP1Method[1], "Flow")'), "mL/min, limit", num('ObjHdrVal(RCPMP1Method[1], "HighPressureLimit")'))
+            do(f'LoadMethod "{mm.P}", "PI_PURGE.M"'); do("UploadRCMethod PMP1")
+            say("settings now:", num('ObjHdrVal(RCPMP1Method[1], "Flow")'), "mL/min, limit", num('ObjHdrVal(RCPMP1Method[1], "HighPressureLimit")'))
         except (RuntimeError, SystemExit) as e: say("!!! wash settings are still loaded:", e); code = 2
 sys.exit(code)

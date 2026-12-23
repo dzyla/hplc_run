@@ -38,17 +38,17 @@ TabHdrVal(RCPMP1Method[1], "Timetable", "NumberOfRows")     gradient rows
 
 Meanings are from the names and the library, except NOTREADY, which was seen here.
 
-## Control commands (from pychemstation 0.10.13; NOT TESTED here)
+## Control commands (from pychemstation 0.10.13; not tested here unless noted)
 Send with `hplc_gate.py raw '<command>' --yes`.
 
 | Command | Does |
 |---|---|
-| `LampAll ON` / `LampAll OFF` | detector lamps |
-| `PumpAll ON` / `PumpAll OFF` | pump, at the method's flow |
+| `LampAll ON` / `LampAll OFF` | `ON` tested: accepted, but the DAD lamp stayed off |
+| `PumpAll ON` / `PumpAll OFF` | tested: pump, at the method's flow |
 | `ColumnAll ON` / `ColumnAll OFF` | column oven |
-| `PrepRun` | everything on, ready for a run |
+| `PrepRun` | tested: starts the pump at the method flow; did not switch the DAD lamp on |
 | `Standby` | lamps and pumps off |
-| `LIDoOperation "TURN_ON"` | whole instrument on |
+| `LIDoOperation "TURN_ON"` | does not exist in this ChemStation version |
 | `macro "SHUTDOWN.MAC" ,go` | whole instrument off |
 | `LoadMethod "C:\Chem32\1\METHODS\", "NAME.M"` | load a method |
 | `SaveMethod _MethPath$, _MethFile$, "comment"` | **overwrites** the method file |

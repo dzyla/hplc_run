@@ -15,3 +15,6 @@
 - **Found:** `LoadMethod` does not refresh the readable settings, and `SaveMethod` ignores edits that were not sent with
   `DownloadRCMethod`. A first check compared edits with themselves and passed wrongly; it now loads another method first.
 - **Fixed:** the link stopped accepting a new program after more than 255 commands in one session.
+- **Fixed:** `purge.py` now has its own method. Before, its 5 mL/min could be saved into `PI_SEC_PRIME`, which happened.
+- **Line wash tested** at 5 mL/min with the purge valve open, below about 1 bar.
+- The degasser is inside the pump (G1311B, 4 channels). ChemStation shows no vacuum value, only pump errors.

@@ -158,10 +158,10 @@ class Runner:
         self.do(f'LoadMethod "{P}", "{self.a.method}.M"')
         if self.text("_MethFile$").upper() != f"{self.a.method}.M".upper(): raise Fault("the method did not load")
         for m in ("PMP", "DAD", "FLD"): self.do(f"UploadRCMethod {m}1")      # otherwise old values are read
-        from make_methods import settings
+        from make_methods import read, settings, show
         for (m, k), v in settings(self.a.method + ".M").items():
-            if (g := self.num(f'ObjHdrVal(RC{m}1Method[1], "{k}")')) != v and not self.a.simulate:
-                raise Fault(f"{m}.{k} is {g:g} in the method, expected {v:g}")
+            if not self.a.simulate and (g := read(self, m, k, v)) != v:
+                raise Fault(f"{m}.{k} is {g} in the method, expected {show(v)}")
         self.stop_min = self.num('ObjHdrVal(RCPMP1Method[1], "StopTime_Time")')
 
     def try_out(self):
@@ -263,7 +263,7 @@ def main():
     ap.add_argument("--vials", nargs="+", default=[], help="vial:name[:injections]")
     ap.add_argument("--vial", type=int); ap.add_argument("--name", default="sample")
     ap.add_argument("--hours", nargs="+", type=float, default=[0, 0.75, 1.5, 2.25, 4, 8, 12, 16])
-    ap.add_argument("--method", default="PI_SEC_RUN", choices=["PI_SEC_RUN", "PI_SEC_FLSPEC"])
+    ap.add_argument("--method", default="PI_SEC_RUN", choices=["PI_SEC_RUN", "PI_SEC_FLSPEC", "PI_FIA_FLUOR"])
     ap.add_argument("--prime", type=float, default=10, help="min of flow before an injection after a pause (10 = 8 mL)")
     ap.add_argument("--warmup", type=float, default=45, help="min of lamp warm-up before the prime")
     ap.add_argument("--lamp-off-after", type=float, default=30, help="lamps go off if they would stay off at least this many min")
