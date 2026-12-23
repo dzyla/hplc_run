@@ -62,7 +62,7 @@ if D:
     m = np.where(D.data[:, use].max(1) < 1000, D.data[:, use].max(1), -1)
     if clip: m = np.where(D.xlabels > clip[-1][1] + 0.02, m, -1)
     i = np.argmin(abs(D.xlabels - a.at)) if a.at else int(m.argmax()); t0 = D.xlabels[i]; y = D.data[i] - base
-    k = use & (w > 400) if y[w > 400].max() > 0.2 * y[use].max() else use
+    k = use & (w > 400) if (w > 400).any() and y[w > 400].max() > 0.2 * y[use].max() else use
     at["abs"] = (t0, w[k][y[k].argmax()], y[k].max())
     ax[2].plot(w, y, color=COL[0], lw=2); np.savetxt(f"{out}_absorbance_spectrum.csv", np.c_[w, y], "%.4f", ",", header="nm,mAU", comments="")
     ax[2].annotate(f"{at['abs'][1]:.0f} nm", at["abs"][1:], xytext=(6, 4), textcoords="offset points")

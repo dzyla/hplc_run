@@ -23,6 +23,7 @@ CASES = [  # name, script, args, exit code, must contain, must not contain
     ("keep lamps on", H, f"vials --vials 11:p --setup nocolumn --keep-lamps {S}", 0, ["lamp on: True", "lamps left on"], []),
     ("start time tomorrow", H, f"vials --vials 11:p --start 03:30 {S}", 0, ["first injection planned at"], []),
     ("pump pressure fault stops everything", H, f"vials --vials 11-13:p --setup nocolumn {S} --sim-fault pressure", 1, ["STOPPED: pressure 49", "pump on: False", "lamp on: False"], ["injecting vial 13"]),
+    ("unexpected error still switches everything off", H, f"vials --vials 11-12:p {S} --sim-fault crash", 1, ["STOPPED: unexpected ZeroDivisionError", "pump on: False", "lamp on: False"], ["injecting vial 12"]),
     ("gel bed limit", H, f"vials --vials 11-13:p {S} --sim-fault bed", 1, ["gel bed at", "pump on: False"], []),
     ("column inlet limit", H, f"vials --vials 11-13:p {S} --sim-fault bed --max-bed 40 --max-inlet 35", 1, ["column inlet at"], []),
     ("refuse --every with a column", H, "vials --vials 11:p --setup column --every 45", 2, ["--every is for runs without a column"], []),

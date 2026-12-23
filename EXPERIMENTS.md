@@ -3,8 +3,19 @@
 **Status (2026-12-23):** `hplc_run.py` (waits, `--every`, copying and plotting) has run on the instrument. On the PC, created and read
 back from disk: `PI_FIA_TRP`, `PI_FIA_PROT`, `PI_FIA_EM280`, `EM290`, `EM295`, `PI_FIA_EX340` (the excitation setting
 `MultiWavelengthMode = MultiExcitation` took). `experiment.py --check` passed on the real ChemStation (methods load and match, vial set,
-nothing switched on). **No scan has been injected yet**, so it is not known how excitation spectra are stored in the data:
-`plot_run.py` and the `>EM` step assume the same layout as emission spectra and stop with a message if they do not find it.
+nothing switched on). **First real scans (BSA, 0.2 mg/mL in HBS, no column):** excitation spectra are stored like emission spectra
+(`FLD1.UV`, wavelengths in the columns), so `plot_run.py` and the `>EM` step work on them.
+
+![BSA excitation and emission spectra](examples/bsa_spectra.png)
+
+| Spectrum | Maximum |
+|---|---|
+| Fluorescence excitation, emission 340 nm | 283 nm |
+| Fluorescence emission, excitation 280 nm | 343 nm, 68 nm wide |
+| Absorbance | 278 nm |
+
+One injection each, 11 bar. The emission scan starts at 295 nm, so its short edge is cut. The `>EM` step has only run for real up to the
+excitation maximum; the emission scan was started by hand with `--steps EM280`.
 
 ## Building blocks (methods)
 Any scan can be named by its wavelength; `make_methods.py --write NAME.M` then creates it on the PC (one OK click each).

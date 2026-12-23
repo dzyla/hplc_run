@@ -356,7 +356,7 @@ def options(ap):
     ap.add_argument("--keep-lamps", action="store_true", help="leave the lamps on at the end")
     ap.add_argument("--go", action="store_true"); ap.add_argument("--simulate", action="store_true")
     ap.add_argument("--check", action="store_true")
-    ap.add_argument("--sim-fault", choices=["pressure", "bed"])
+    ap.add_argument("--sim-fault", choices=["pressure", "bed", "crash"])
 
 
 def _defined(m):
@@ -435,6 +435,7 @@ def execute(a, jobs, ap):
     else:
         from hplc_health import Link
         clock = RealClock(); link = Link()
+    if a.sim_fault == "crash": jobs[0]["then"] = lambda r, p, j: 1 / 0     # test: an unplanned error after the first run
     r = Runner(link, clock, a, jobs); code = 0; begun = False
     try:
         if r.active(): raise Fault("a run or sequence is active already: nothing was sent")
@@ -442,6 +443,9 @@ def execute(a, jobs, ap):
         begun = True; r.run()
     except (Fault, KeyboardInterrupt, AssertionError) as e:
         code = 1; r.say(f"STOPPED: {e or 'interrupted'}")
+    except Exception as e:                                  # anything unplanned must still switch the pump and lamps off
+        import traceback; traceback.print_exc()
+        code = 1; r.say(f"STOPPED: unexpected {type(e).__name__}: {e}")
     if begun: r.off(); r.log()
     if a.simulate:
         print(f"simulated: {len(link.runs)} injections, pump {link.pump_min:.0f} min, pump on: {link.pump}, lamp on: {link.lamp}")

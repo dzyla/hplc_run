@@ -44,7 +44,7 @@ python3 purge.py --valve-open          # wash the solvent line, purge valve OPEN
 python3 pressure_test.py before|total  # tubing pressure, NO column
 venv/bin/python plot_run.py "/srv/hplc/data/PI_RUN .../001-0101.D" --to 1
 ```
-`hplc_run.py` only prints the plan without a flag. Always go `--simulate`, then `--check`, then `--go`.
+`experiment.py` needs numpy and rainbow: start it with `venv/bin/python`, not `python3`. `hplc_run.py` only prints the plan without a flag. Always go `--simulate`, then `--check`, then `--go`.
 `--setup column` or `--setup nocolumn` says what is fitted: always pass it, and ask the user if unsure. More options: `--start 22:30`, `--keep-lamps`, `--prime`, `--warmup`, `--lamp-off-after`, `--no-fetch`. Start long runs in `tmux`.
 
 Methods: `PI_SEC_RUN` (0.8 mL/min, 40 min, UV 280/260/350, FLD 280/340), `PI_SEC_FLSPEC` (same with emission spectra),
