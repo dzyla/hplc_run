@@ -8,12 +8,14 @@ check, but has not run a real injection yet.**
 | File | What is in it |
 |---|---|
 | `README.md` | this file: the link, setup, faults, security |
+| `REMOTE-DESKTOP.md` | how to open the PC's desktop from your computer |
 | `RUNBOOK.md` | daily use: start, check, run, stop, shut down |
 | `REFERENCE.md` | commands, macros, Python functions, every readable field |
 | `REPORT-2026-12-23.md` | instrument state, health and method on that day |
 | `tools/hplc_health.py` | read-only health and method report |
 | `tools/make_methods.py` | creates the SEC methods in ChemStation and checks them from disk |
 | `tools/hplc_run.py` | runs a list of vials, or one vial over time, with waits, warm-up and wash |
+| `tools/pressure_test.py` | measures the tubing, to calculate the pressure on the column |
 | `tools/purge.py` | washes the solvent line with the purge valve open |
 | `METHODS.md` | the SEC methods, column limits, scheduler and time course |
 | `tools/hplc_gate.py` | sends one query or command |
@@ -53,8 +55,7 @@ PC:
 2. `net use Z: \\192.168.77.1\hplc /user:hplc /persistent:yes`
 3. ChemStation command line: `macro "Z:\macros\hplc_talk.mac"`, then `HPLCTalk_Run`.
    To load it with ChemStation, put both lines in `user.mac` in `C:\Chem32\CORE\` (not tested here).
-4. Remote Desktop (not tested): `ssh -N -L 3390:192.168.77.2:3389 <user>@<pi-address>`, then connect to localhost:3390.
-   The PC account needs a password, and the PC firewall should allow RDP from 192.168.77.1 only.
+4. Remote Desktop: see `REMOTE-DESKTOP.md`.
 
 ## Faults
 | What you see | Cause and fix |

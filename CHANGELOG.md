@@ -18,3 +18,5 @@
 - **Fixed:** `purge.py` now has its own method. Before, its 5 mL/min could be saved into `PI_SEC_PRIME`, which happened.
 - **Line wash tested** at 5 mL/min with the purge valve open, below about 1 bar.
 - The degasser is inside the pump (G1311B, 4 channels). ChemStation shows no vacuum value, only pump errors.
+- **Added** `REMOTE-DESKTOP.md` (tested) and `pressure_test.py` (simulated only).
+- **DAD lamp fixed** by switching the detector off and on.

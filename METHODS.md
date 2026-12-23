@@ -19,19 +19,31 @@ scheduler stops at 30 bar. Measure the normal pressure on your system and set `-
 | `PI_SEC_RUN` | normal run | 0.8 mL/min, 40 min (32 mL, 1.3 column volumes), 20 uL; UV 280, 260, 350 nm; fluorescence 280 -> 340 nm |
 | `PI_SEC_FLSPEC` | run with protein emission spectra | the same, plus emission spectra 300-450 nm, step 5, across peaks |
 | `PI_SEC_PRIME` | 8 mL wash | 0.8 mL/min, 10 min |
-| `PI_FIA_FLUOR` | fluorescein, **no column** | 0.8 mL/min, 3 min; UV 490, 260, 350 nm and spectra 220-600 nm; fluorescence 490 -> 515 nm and spectra 500-650 nm; gain 5 |
+| `PI_FIA_FLUOR` | fluorescein, **no column** | 0.4 mL/min, 5 min; UV 490, 260, 350 nm and spectra 220-600 nm; fluorescence 490 -> 515 nm and spectra 500-650 nm; gain 5 |
 | `PI_PURGE` | used by `purge.py` only | never run it with a column |
 
 Pump limit 40 bar, flow ramp 1 mL/min per minute, needle wash in vial 2. All were compared with the saved files after
 loading a different method first. Change them in `make_methods.py`, then run `python3 make_methods.py --write NAME.M`.
 Click OK if ChemStation shows a parameter mismatch box while saving.
 
-## Open problems (2026-12-23)
-- **`PI_SEC_PRIME` on the PC is wrong: 5 mL/min.** The first version of `purge.py` changed it in memory and the save box
-  stored it. **Do not use it with a column** until it is rewritten with `make_methods.py --write PI_SEC_PRIME.M`.
-- **High pressure without a column:** 28 bar at 0.6 mL/min, purge valve closed. Find the restriction before fitting a column.
-- **The DAD lamp does not switch on from the Pi.** `LampAll ON` and `PrepRun` are accepted but the lamp stays off;
-  `LIDoOperation` does not exist here. The scheduler refuses to inject without the lamp.
+## Problems found on 2026-12-23
+- **DAD lamp would not start** ("UV lamp not ready, Lamp tag not ready"), also not from ChemStation. Switching the DAD off
+  for about two minutes and on again fixed it. The DAD is the network interface: all modules go offline meanwhile. Lamp
+  hours still cannot be read. Use `--keep-lamps` to leave the lamps on at the end of a run.
+- **High pressure without a column:** about 45 bar per mL/min with a test loop, purge valve closed. Thin tubing can cause
+  this (0.12 mm: about 20 bar per metre at 0.6 mL/min), but it has not been proven. Measure it as described below.
+- **`PI_SEC_PRIME` was overwritten with 5 mL/min** by an early `purge.py`. Rewritten and checked. When ChemStation offers
+  to save a method, read the name first.
+
+## Pressure on the column
+The pump reading includes the tubing. Measure the tubing once **without a column**, and again after changing tubing or buffer:
+```
+python3 pressure_test.py before     # the tube that feeds the column is open, into a beaker
+python3 pressure_test.py total      # that tube joined to the detector side with a zero-volume union
+```
+The scheduler then calculates column inlet = pump - before, and gel bed = pump - total. It stops at 45 bar inlet
+(hardware limit 50) and 25 bar across the bed. Without the measurement it stops at 30 bar at the pump.
+Tested in simulation only.
 
 ## Scheduler
 ```

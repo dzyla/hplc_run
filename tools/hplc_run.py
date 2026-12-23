@@ -14,6 +14,7 @@ enough, pump and lamps are off. At the end, and after any fault, pump and lamps 
 """
 import argparse, csv, re, sys, time
 from make_methods import RUN_MIN
+import pressure_test
 
 P = "C:\\Chem32\\1\\METHODS\\"
 SEQ = "C:\\Chem32\\1\\SEQUENCE\\"
@@ -75,8 +76,9 @@ class SimLink:
         elif "_MethFile$" in cmd: return (self.meth, "0")
         elif "StopTime_Time" in cmd: return ("", str(RUN_MIN))
         elif "HighPressureLimit" in cmd: return ("", "40")
+        elif 'Status[1], "Flow"' in cmd: return ("", "0.8" if self.pump else "0")
         elif '"Pressure"' in cmd:
-            return ("", "49" if self.fail == "pressure" and len(self.runs) == 2 and busy else "20" if self.pump else "0")
+            return ("", "49" if self.fail and len(self.runs) == 2 and busy else "20" if self.pump else "0")
         elif "UVLampState" in cmd: return ("On|On" if self.lamp else "Off|Off", "0")
         elif "NotReadyState_State" in cmd:
             return ("Ready" if (self.pump and self.lamp) else "NotReady", "0")
@@ -87,7 +89,7 @@ class SimLink:
 class Runner:
     def __init__(self, link, clock, args, jobs):
         self.k, self.c, self.a, self.jobs = link, clock, args, jobs
-        self.t0 = None; self.on = {"pump": False, "lamp": False}; self.rows = []; self.stop_min = float(RUN_MIN)
+        self.t0 = None; self.on = {"pump": False, "lamp": False}; self.rows = []; self.cal = args.cal; self.stop_min = float(RUN_MIN)
 
     def say(self, msg):
         rel = "" if self.t0 is None else f" (t = {(self.c.now() - self.t0) / 60:.1f} min)"
@@ -120,7 +122,11 @@ class Runner:
         bad = [m for m, e in zip(MODS, errs) if e != "NoError"]
         if bad: raise Fault("module error: " + ", ".join(bad))
         p = self.num('ObjHdrVal(RCPMP1Status[1], "Pressure")')
-        if p > self.a.max_pressure: raise Fault(f"pressure {p:.0f} is above {self.a.max_pressure:g}")
+        if self.cal:
+            f = self.num('ObjHdrVal(RCPMP1Status[1], "Flow")'); inlet, bed = p - self.cal[0] * f, p - self.cal[1] * f
+            if inlet > self.a.max_inlet: raise Fault(f"column inlet at {inlet:.0f} bar (pump {p:.0f}), limit {self.a.max_inlet:g}")
+            if bed > self.a.max_bed: raise Fault(f"gel bed at {bed:.0f} bar (pump {p:.0f}), limit {self.a.max_bed:g}")
+        elif p > self.a.max_pressure: raise Fault(f"pressure {p:.0f} is above {self.a.max_pressure:g}")
         return p
 
     def switch(self, what, on):
@@ -222,6 +228,8 @@ class Runner:
 
     def off(self):
         for w, cmd in (("pump", "PumpAll OFF"), ("lamp", "LampAll OFF")):
+            if w == "lamp" and self.a.keep_lamps:
+                self.say("lamps left on"); continue
             try:
                 self.do(cmd); self.on[w] = False; self.say(f"{w} off")
             except Fault as e:
@@ -267,10 +275,13 @@ def main():
     ap.add_argument("--prime", type=float, default=10, help="min of flow before an injection after a pause (10 = 8 mL)")
     ap.add_argument("--warmup", type=float, default=45, help="min of lamp warm-up before the prime")
     ap.add_argument("--lamp-off-after", type=float, default=30, help="lamps go off if they would stay off at least this many min")
-    ap.add_argument("--max-pressure", type=float, default=30, help="bar at the pump; stop above this (the methods stop the pump at 40)")
+    ap.add_argument("--max-pressure", type=float, default=30, help="bar at the pump, used only while the tubing has not been measured")
+    ap.add_argument("--max-inlet", type=float, default=45, help="bar at the column inlet (column hardware limit 50)")
+    ap.add_argument("--max-bed", type=float, default=25, help="bar across the gel bed (Cytiva: below 40, can be much lower)")
+    ap.add_argument("--keep-lamps", action="store_true", help="leave the lamps on at the end")
     ap.add_argument("--go", action="store_true"); ap.add_argument("--simulate", action="store_true")
     ap.add_argument("--check", action="store_true")
-    ap.add_argument("--sim-fault", choices=["pressure"])
+    ap.add_argument("--sim-fault", choices=["pressure", "bed"])
     a = ap.parse_args()
     clean = lambda s: re.sub(r"[^A-Za-z0-9-]+", "-", s)[:30]
     if a.mode == "vials":
@@ -285,7 +296,11 @@ def main():
         if a.hours != sorted(a.hours) or a.hours[0] != 0: ap.error("--hours must start at 0 and go up")
         jobs = [{"vial": a.vial, "name": f"{clean(a.name)}-{h:g}h".replace(".", "p"), "at": h * 60} for h in a.hours]
     if not jobs or any(not 1 <= j["vial"] <= 100 for j in jobs): ap.error("vials must be 1 to 100")
+    a.cal = pressure_test.load()
+    if a.sim_fault == "bed": a.cal = (10.0, 20.0)
     plan(a, jobs)
+    print(f"pressure: tubing {a.cal[0]:.0f} bar per mL/min before the column, {a.cal[1]:.0f} in total; stops at {a.max_inlet:g} bar inlet or {a.max_bed:g} bar bed"
+          if a.cal else f"pressure: tubing not measured (pressure_test.py), stops at {a.max_pressure:g} bar at the pump")
     if not (a.go or a.simulate or a.check): return print("Plan only. Add --simulate or --check to test it, --go to run it.")
     if a.simulate: clock = SimClock(); link = SimLink(clock, a.sim_fault)
     else:

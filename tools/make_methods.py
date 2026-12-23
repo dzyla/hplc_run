@@ -31,7 +31,7 @@ METHODS = {
     "PI_SEC_FLSPEC.M": {"PMP": {"StopTime_Time": RUN_MIN},
                         "FLD": {"Spectra_Emission_From": 300, "Spectra_Emission_To": 450, "Spectra_Emission_Step": 5}},
     # flow injection without a column: fluorescein absorbs near 490 nm and emits near 515 nm at pH 7.4
-    "PI_FIA_FLUOR.M": {"PMP": {"StopTime_Time": 3},
+    "PI_FIA_FLUOR.M": {"PMP": {"StopTime_Time": 5, "Flow": 0.4},
                        "DAD": {"Signal_Wavelength": 490, "SpectraAcquisition_Mode": "All", "SpectraAcquisition_From": 220,
                                "SpectraAcquisition_To": 600, "SpectraAcquisition_Step": 2},
                        "FLD": {"Signal_Excitation_Wavelength": 490, "Signal_Emission_Wavelength": 515, "PMTGain": 5,
