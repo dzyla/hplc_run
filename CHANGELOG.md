@@ -38,3 +38,4 @@
 - **Tested on the instrument:** `make_methods.py --verify` (5 methods match), six new methods written and read back (TRP, PROT, EM280, EM290,
   EM295, EX340), `experiment.py --check` passed. **Fixed:** the setting is `MultiWavelengthMode`; `make_methods.py` stops on a setting that does not exist.
 - **Fixed:** any unexpected error now switches the pump and lamps off (the first BSA run left the pump on after a crash caused by starting `experiment.py` without the venv); `plot_run.py` no longer fails on a DAD range that ends at 400 nm. New test. **Tested on the instrument:** excitation and emission scans of BSA.
+- After each run `hplc_run.py` copies the plot into `data/figures/<data name>.png` (the original stays in its run folder). Not yet run on the instrument: the simulator skips copying.

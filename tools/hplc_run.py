@@ -24,7 +24,7 @@ started once and never repeated automatically.
 Before an injection after a pause: lamps on (warm-up), then pump on for the prime, then inject. In pauses that are long
 enough, pump and lamps are off. At the end, and after any fault, pump and lamps are switched off.
 """
-import argparse, csv, json, os, re, subprocess, sys, time
+import argparse, csv, json, os, re, shutil, subprocess, sys, time
 from make_methods import on_pc, settings
 import pressure_test
 
@@ -166,7 +166,10 @@ class Runner:
             if not os.path.exists(done) or "exit 0" not in open(done).read(): raise OSError("the copy did not finish")
             d = max(x for x in os.listdir(DATA) if x.startswith("PI_RUN ")); here = os.path.dirname(os.path.abspath(__file__))
             p = subprocess.run([here + "/venv/bin/python", here + "/plot_run.py", f"{DATA}/{d}/001-0101.D"], capture_output=True, text=True, timeout=90)
-            self.say(f"data copied: {DATA}/{d}" + (", plotted" if p.returncode == 0 else ", PLOT FAILED: " + p.stderr[-200:]))
+            if p.returncode == 0:                      # one folder with every figure: a copy, the original stays with its run
+                os.makedirs(f"{DATA}/figures", exist_ok=True)
+                shutil.copy(f"{DATA}/{d}/001-0101_plots.png", f"{DATA}/figures/{getattr(self, 'last_name', d)}.png")
+            self.say(f"data copied: {DATA}/{d}" + (", plotted, copy in figures/" if p.returncode == 0 else ", PLOT FAILED: " + p.stderr[-200:]))
             return f"{DATA}/{d}/001-0101.D"
         except (OSError, ValueError, subprocess.SubprocessError, Fault) as e:
             self.say(f"data NOT copied ({e}); it is still on the PC")
@@ -232,6 +235,7 @@ class Runner:
         now = self.c.now()
         self.t0 = self.t0 or now
         if job.get("grp"): self.group_t = now
+        self.last_name = name
         self.say(f'injecting vial {job["vial"]} as {name} ({job["method"]}), pressure {p:.0f}')
         # sent once; a missing answer must never lead to a second injection
         r = self.ask("RunSequence", wait=(self.stop_min + 20) * 60)
