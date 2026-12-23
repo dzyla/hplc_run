@@ -10,7 +10,8 @@ import argparse, os, re
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt, numpy as np, rainbow
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument("run"); ap.add_argument("--to", type=float); ap.add_argument("--at", type=float); a = ap.parse_args()
+ap.add_argument("run"); ap.add_argument("--to", type=float); ap.add_argument("--at", type=float)
+ap.add_argument("--figures", help="also copy the plot into this folder, named after the sample"); a = ap.parse_args()
 F = {f.name: f for f in rainbow.read(a.run).datafiles}
 INK, GREY, COL = "#191919", "#666666", ["#257de0", "#f47230", "#00b894"]
 plt.rcParams.update({"font.size": 10, "axes.edgecolor": "#c8c8c8", "axes.labelcolor": GREY, "xtick.color": GREY, "ytick.color": GREY,
@@ -80,5 +81,7 @@ for x, title, xl, yl in zip(ax, T, ("time (min)",) * 2 + ("wavelength (nm)",) * 
     if not x.lines: x.set_visible(False)
 name = next(iter(F.values())).metadata.get("notebook", "")
 fig.suptitle(name, x=0.01, ha="left", fontsize=13); fig.tight_layout(); fig.savefig(out + "_plots.png")
+if a.figures and name:
+    import shutil; os.makedirs(a.figures, exist_ok=True); shutil.copy(out + "_plots.png", os.path.join(a.figures, re.sub(r"[^\w.-]", "_", name) + ".png"))
 print("overload DAD", [(round(float(s), 3), round(float(e), 3)) for s, e in over], "FLD", [(round(float(s), 3), round(float(e), 3)) for s, e in clip])
 print({k: tuple(round(float(q), 2) for q in v) for k, v in at.items()}); print("saved", out + "_plots.png")

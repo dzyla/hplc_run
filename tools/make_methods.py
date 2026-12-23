@@ -67,9 +67,13 @@ REG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "methods_on_pc.js
 
 def scan(name):
     """Settings for a method named by its wavelength, or None. Ranges stay clear of scattered light (1st and 2nd order)."""
-    m = re.fullmatch(r"PI_(FIA|SEC)_(EM|EX)(\d{3})(?:_G(\d{1,2}))?\.M", name)
+    m = re.fullmatch(r"PI_(FIA|SEC)_(EM|EX)(\d{3})(?:_G(\d{1,2}))?(?:_F(\d{2}))?(?:_T(\d{2}))?\.M", name)
     if not m: return None
     fia, kind, nm, gain = m[1] == "FIA", m[2], int(m[3]), int(m[4] or 10)
+    flow, stop = (int(m[5]) / 10 if m[5] else None), (int(m[6]) / 10 if m[6] else None)     # _F08 = 0.8 mL/min, _T15 = 1.5 min
+    if (flow or stop) and not fia: return None                                 # fast kinetics: no column only
+    if flow is not None and not 0.2 <= flow <= 0.8: return None               # about 27 bar at 0.8 mL/min with the thin tubing, the scheduler stops at 30
+    if stop is not None and not 0.5 <= stop <= 3: return None
     if not (230 <= nm <= 600 if kind == "EM" else 290 <= nm <= 700) or gain > 18: return None
     up = lambda v: int(-(-v // 5) * 5)
     if kind == "EM":
@@ -81,7 +85,7 @@ def scan(name):
         fld = {"MultiWavelengthMode": EX_MODE, "Spectra_Emission_Mode": "None", "Signal_Excitation_Wavelength": max(280, lo) if hi >= 280 else hi, "Signal_Emission_Wavelength": nm,
                "Spectra_Excitation_Mode": "All", "Spectra_Excitation_From": lo, "Spectra_Excitation_To": hi, "Spectra_Excitation_Step": 5}
     top = max(400, min(600, (hi if kind == "EX" else nm) + 60))
-    return {"PMP": {"StopTime_Time": 3 if fia else RUN_MIN, "Flow": 0.4 if fia else FLOW},
+    return {"PMP": {"StopTime_Time": stop or (3 if fia else RUN_MIN), "Flow": flow or (0.4 if fia else FLOW)},
             "DAD": {"SpectraAcquisition_Mode": "All", "SpectraAcquisition_From": 230, "SpectraAcquisition_To": top, "SpectraAcquisition_Step": 2},
             "FLD": {**fld, "PMTGain": gain}}
 

@@ -24,6 +24,9 @@ CASES = [  # name, script, args, exit code, must contain, must not contain
     ("start time tomorrow", H, f"vials --vials 11:p --start 03:30 {S}", 0, ["first injection planned at"], []),
     ("pump pressure fault stops everything", H, f"vials --vials 11-13:p --setup nocolumn {S} --sim-fault pressure", 1, ["STOPPED: pressure 49", "pump on: False", "lamp on: False"], ["injecting vial 13"]),
     ("unexpected error still switches everything off", H, f"vials --vials 11-12:p {S} --sim-fault crash", 1, ["STOPPED: unexpected ZeroDivisionError", "pump on: False", "lamp on: False"], ["injecting vial 12"]),
+    ("oven option is announced", H, f"vials --vials 11-12:p --setup nocolumn {S} --ignore-oven", 0, ["column oven errors are IGNORED"], []),
+    ("fetch at the end is accepted and runs the series", H, f"vials --vials 11-14:p --setup nocolumn {S} --fetch-at-end", 0, ["simulated: 4 injections"], []),
+    ("an aborted run stops the series, no second start", H, f"vials --vials 11-13:p --setup nocolumn {S} --sim-fault abort", 1, ["ChemStation aborted it", "pump on: False", "lamp on: False"], ["injecting vial 12"]),
     ("gel bed limit", H, f"vials --vials 11-13:p {S} --sim-fault bed", 1, ["gel bed at", "pump on: False"], []),
     ("column inlet limit", H, f"vials --vials 11-13:p {S} --sim-fault bed --max-bed 40 --max-inlet 35", 1, ["column inlet at"], []),
     ("refuse --every with a column", H, "vials --vials 11:p --setup column --every 45", 2, ["--every is for runs without a column"], []),
@@ -74,6 +77,10 @@ def units():
             f = mm.settings(n)
             if f.get(("FLD", "MultiWavelengthMode")) != mode: bad.append(f"{n} must set MultiWavelengthMode = {mode}")
             if any(k[1] == "MultiWavelength_Mode" for k in f): bad.append(f"{n} uses the invented name MultiWavelength_Mode")
+    f = mm.settings("PI_FIA_EM280_F08_T10.M")                                  # fast kinetics: flow and run time from the name
+    if (f[("PMP", "Flow")], f[("PMP", "StopTime_Time")]) != (0.8, 1.0): bad.append("EM280_F08_T10 must be 0.8 mL/min, 1.0 min")
+    for n in ("PI_FIA_EM280_F09.M", "PI_FIA_EM280_F01.M", "PI_FIA_EM280_T04.M", "PI_FIA_EM280_T40.M", "PI_SEC_EM280_F08.M"):
+        if mm.scan(n) is not None: bad.append(f"{n} must be refused")
     for n in ("PI_FIA_EM229.M", "PI_FIA_EM601.M", "PI_FIA_EX289.M", "PI_FIA_EM295_G19.M", "PI_XYZ_EM295.M", "PI_FIA_EM29.M"):
         if mm.scan(n) is not None: bad.append(f"{n} should be refused")
     for n in mm.METHODS:                           # fixed methods: pump limit and flow stay inside the column limits

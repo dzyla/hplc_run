@@ -69,7 +69,7 @@ class SimLink:
         busy = self.c.now() < self.end
         if cmd == "RunSequence":
             assert self.pump and self.lamp and not busy, "injected while not ready"
-            self.runs.append((self.c.now(), self.vial, cmd)); self.end = self.c.now() + settings(self.row["Method"] + ".M")[("PMP", "StopTime_Time")] * 60 + 110
+            self.runs.append((self.c.now(), self.vial, cmd)); self.end = self.c.now() + (20 if self.fail == "abort" and len(self.runs) == 1 else settings(self.row["Method"] + ".M")[("PMP", "StopTime_Time")] * 60 + 110)
         elif cmd.startswith("LoadMethod"): self.meth = re.findall(r'"([^"]*)"', cmd)[1]
         elif cmd == "PumpAll ON": self.pump, self.tp = True, self.c.now()
         elif cmd == "PumpAll OFF":
@@ -132,8 +132,9 @@ class Runner:
         return self.text('VAL$(_MethodOn) + "|" + VAL$(_SequenceOn)') != "0|0" or self.text("AcqStatus$") in BUSY
 
     def check(self):
-        errs = self.text(' + "|" + '.join(f'ObjHdrText$(RC{m}1Status[1], "ErrorState_State")' for m in MODS)).split("|")
-        bad = [m for m, e in zip(MODS, errs) if e != "NoError"]
+        mods = [m for m in MODS if not (m == "THM" and getattr(self.a, "ignore_oven", False))]   # the oven only, and only when asked
+        errs = self.text(' + "|" + '.join(f'ObjHdrText$(RC{m}1Status[1], "ErrorState_State")' for m in mods)).split("|")
+        bad = [m for m, e in zip(mods, errs) if e != "NoError"]
         if bad: raise Fault("module error: " + ", ".join(bad))
         p = self.num('ObjHdrVal(RCPMP1Status[1], "Pressure")')
         if self.on["pump"]: self.trace.append((self.c.now(), p))
@@ -172,6 +173,25 @@ class Runner:
             self.say(f"data copied: {DATA}/{d}" + (", plotted, copy in figures/" if p.returncode == 0 else ", PLOT FAILED: " + p.stderr[-200:]))
             return f"{DATA}/{d}/001-0101.D"
         except (OSError, ValueError, subprocess.SubprocessError, Fault) as e:
+            self.say(f"data NOT copied ({e}); it is still on the PC")
+
+    def fetch_all(self):
+        """After a fast series: copy every run folder that is not on the Pi yet, then plot each into figures/. Never raises."""
+        if self.a.simulate or self.a.no_fetch: return
+        done = f"{DATA}/copy_done.txt"
+        try:
+            if os.path.exists(done): os.remove(done)
+            self.do('ExecNoWait "cmd /c Z:\\macros\\copy_all.bat"')
+            end = time.time() + 600
+            while not os.path.exists(done) and time.time() < end: time.sleep(2)
+            if not os.path.exists(done) or "exit 0" not in open(done).read(): raise OSError("the copy did not finish")
+            here = os.path.dirname(os.path.abspath(__file__)); n = bad = 0
+            for d in sorted(x for x in os.listdir(DATA) if x.startswith("PI_RUN ")):
+                if os.path.exists(f"{DATA}/{d}/001-0101_plots.png"): continue
+                p = subprocess.run([here + "/venv/bin/python", here + "/plot_run.py", f"{DATA}/{d}/001-0101.D", "--figures", f"{DATA}/figures"], capture_output=True, text=True, timeout=120)
+                n += 1; bad += p.returncode != 0
+            self.say(f"{n} run(s) copied and plotted into {DATA}/figures" + (f", {bad} PLOT(S) FAILED" if bad else ""))
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
             self.say(f"data NOT copied ({e}); it is still on the PC")
 
     def wait_until(self, t):
@@ -248,6 +268,8 @@ class Runner:
         while self.active():
             if self.c.now() > end: raise Fault("the run did not finish in time")
             self.check(); self.c.sleep(15)
+        if self.c.now() - now < self.stop_min * 60:       # a real run takes about 90 s of preparation plus its stop time: this one was aborted
+            raise Fault(f"the run ended after {self.c.now() - now:.0f} s, less than its stop time of {self.stop_min:g} min: ChemStation aborted it (see its RUN.LOG); nothing more was sent")
         self.rows.append([name, job["vial"], job["name"], "" if due is None else round((due - self.t0) / 60, 1),
                           round((now - self.t0) / 60, 1), time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now))])
         self.say("run finished"); self.last = now; job["data_name"] = name
@@ -285,7 +307,7 @@ class Runner:
                 pump_off, lamp_off = pause((self.t0 + nxt["at"] * 60 - self.c.now()) / 60, a)
                 if pump_off: self.switch("pump", False)
                 if lamp_off: self.switch("lamp", False)
-            if "then" not in job: self.fetch()
+            if "then" not in job and not a.fetch_at_end: self.fetch()
 
     def off(self):
         for w, cmd in (("pump", "PumpAll OFF"), ("lamp", "LampAll OFF")):
@@ -339,6 +361,7 @@ def plan(a, jobs):
         if j.get("grp"): gt = at
         print(f"{at:7.1f} min {j['vial']:4d}  {j['name']}{late}" + ("   -> then chosen from the result" if "then" in j else ""))
         ml += of(j, "StopTime_Time") * of(j, "Flow"); t = at
+    if a.ignore_oven: print("          column oven errors are IGNORED (--ignore-oven)")
     print("          end: pump off, lamps stay on" if a.keep_lamps else "          end: pump and lamps off")
     if a.first: print("first injection planned at", time.strftime("%a %H:%M", time.localtime(max(a.first, time.time() + (a.warmup + a.prime) * 60))))
     print(f"total {(t + of(jobs[-1], 'StopTime_Time')) / 60:.1f} h after the first injection, about {ml:.0f} mL buffer, {len(jobs)} injections. "
@@ -357,10 +380,12 @@ def options(ap):
     ap.add_argument("--max-pressure", type=float, default=30, help="bar at the pump, used only while the tubing has not been measured")
     ap.add_argument("--max-inlet", type=float, default=45, help="bar at the column inlet (column hardware limit 50)")
     ap.add_argument("--max-bed", type=float, default=25, help="bar across the gel bed (Cytiva: below 40, can be much lower)")
+    ap.add_argument("--ignore-oven", action="store_true", help="do not stop for an error of the column oven (a column oven that is not used)")
+    ap.add_argument("--fetch-at-end", action="store_true", help="fast series: copy and plot nothing between runs, copy every new run when the series is over")
     ap.add_argument("--keep-lamps", action="store_true", help="leave the lamps on at the end")
     ap.add_argument("--go", action="store_true"); ap.add_argument("--simulate", action="store_true")
     ap.add_argument("--check", action="store_true")
-    ap.add_argument("--sim-fault", choices=["pressure", "bed", "crash"])
+    ap.add_argument("--sim-fault", choices=["pressure", "bed", "crash", "abort"])
 
 
 def _defined(m):
@@ -451,6 +476,7 @@ def execute(a, jobs, ap):
         import traceback; traceback.print_exc()
         code = 1; r.say(f"STOPPED: unexpected {type(e).__name__}: {e}")
     if begun: r.off(); r.log()
+    if begun and a.fetch_at_end: r.fetch_all()
     if a.simulate:
         print(f"simulated: {len(link.runs)} injections, pump {link.pump_min:.0f} min, pump on: {link.pump}, lamp on: {link.lamp}")
     sys.exit(code)
