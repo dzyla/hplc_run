@@ -16,6 +16,9 @@ check, but has not run a real injection yet.**
 | `tools/make_methods.py` | creates the SEC methods in ChemStation and checks them from disk |
 | `tools/hplc_run.py` | runs a list of vials, or one vial over time, with waits, warm-up and wash |
 | `tools/pressure_test.py` | measures the tubing, to calculate the pressure on the column |
+| `tools/plot_run.py` | plots a run: traces, absorbance and emission spectrum |
+| `macros/copy_data.bat`, `list_data.bat` | copy the newest run to the Pi, list runs |
+| `macros/pc_health.bat` | read-only health check of the Windows PC |
 | `tools/purge.py` | washes the solvent line with the purge valve open |
 | `METHODS.md` | the SEC methods, column limits, scheduler and time course |
 | `tools/hplc_gate.py` | sends one query or command |

@@ -43,7 +43,7 @@ Send with `hplc_gate.py raw '<command>' --yes`.
 
 | Command | Does |
 |---|---|
-| `LampAll ON` / `LampAll OFF` | `ON` tested: accepted, but the DAD lamp stayed off |
+| `LampAll ON` / `LampAll OFF` | `ON` accepted; it did not light the DAD lamp while the detector had its lamp fault, and was not needed since (lamp already on). `OFF` not tested |
 | `PumpAll ON` / `PumpAll OFF` | tested: pump, at the method's flow |
 | `ColumnAll ON` / `ColumnAll OFF` | column oven |
 | `PrepRun` | tested: starts the pump at the method flow; did not switch the DAD lamp on |

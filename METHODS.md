@@ -66,3 +66,24 @@ the pump off.
 ## Washing the solvent line
 Open the purge valve, then `python3 purge.py --valve-open --flow 5 --minutes 5`. It starts at 0.5 mL/min and goes up
 only if the pressure stays near zero. Close the valve afterwards. Never do this with the valve closed and a column on.
+
+## Getting the data and plotting it
+ChemStation keeps each run in `C:\Chem32\1\DATA\PI_RUN <date time>\001-0101.D`. To copy the newest one to the Pi, send this
+through the link when no run is active (nothing is deleted on the PC):
+```
+ExecNoWait "cmd /c Z:\macros\copy_data.bat"
+venv/bin/python plot_run.py "/srv/hplc/data/PI_RUN .../001-0101.D" --to 1
+```
+`plot_run.py` draws the UV and fluorescence traces, the absorbance spectrum and the emission spectrum, and saves CSV files.
+
+## First injection from the Pi: fluorescein, 2026-12-23
+20 uL from vial 1, 0.4 mL/min, test loop, no column. Pressure 11 bar just before the injection.
+Injection, both spectra, saving and pump-off all worked.
+
+![Fluorescein run](examples/fluorescein_plots.png)
+
+- Absorbance maximum 490 nm, emission maximum 516 nm (excitation 490 nm).
+- **The sample was much too strong.** 490 nm was flat at about 3230 mAU. The fluorescence detector was overloaded from
+  0.10 to about 0.34 min, during which its trace reads 0. Peak heights and areas are therefore not usable.
+- Both spectra come from the tail of the peak (about 0.35 min), where neither detector was overloaded.
+- Next time dilute about 1:200 in the running buffer.

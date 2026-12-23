@@ -243,7 +243,9 @@ class Runner:
         self.say(f"log: {f}")
 
 
-def plan(a, jobs, run=RUN_MIN):
+def plan(a, jobs):
+    from make_methods import settings
+    s = settings(a.method + ".M"); run = s[("PMP", "StopTime_Time")]; FLOW = s[("PMP", "Flow")]   # of this method
     print(f"method {a.method}, warm-up {a.warmup} min, prime {a.prime} min ({a.prime * FLOW:g} mL)\n inject at   vial  name")
     t = None; pump = a.prime
     print(f"          lamps on, warm up {a.warmup:g} min, then wash {a.prime * FLOW:g} mL")
@@ -260,7 +262,7 @@ def plan(a, jobs, run=RUN_MIN):
         late = f"   (wanted {want:g} min; the previous run is still busy)" if want is not None and at > want else ""
         print(f"{at / 60:6.2f} h  {j['vial']:5d}  {j['name']}{late}")
         pump += run; t = at
-    print("          end: pump and lamps off")
+    print("          end: pump off, lamps stay on" if a.keep_lamps else "          end: pump and lamps off")
     print(f"total {(t + run) / 60:.1f} h after the first injection, about {pump * FLOW:.0f} mL buffer, "
           f"{len(jobs)} injections. First injection {a.warmup + a.prime} min after starting.")
 

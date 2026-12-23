@@ -20,3 +20,6 @@
 - The degasser is inside the pump (G1311B, 4 channels). ChemStation shows no vacuum value, only pump errors.
 - **Added** `REMOTE-DESKTOP.md` (tested) and `pressure_test.py` (simulated only).
 - **DAD lamp fixed** by switching the detector off and on.
+- **First injection from the Pi worked** (fluorescein, vial 1): traces, absorbance and emission spectra copied and plotted.
+- **Added** `plot_run.py`, `copy_data.bat`, `list_data.bat` and `pc_health.bat`.
+- **Fixed:** the scheduler's time and buffer estimate now uses the chosen method, not always the SEC run.
