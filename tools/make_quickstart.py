@@ -5,7 +5,7 @@ from reportlab.lib.colors import HexColor as C
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle as S
 from reportlab.lib.units import inch
-from reportlab.platypus import KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 OUT = sys.argv[1]; LOGIN = sys.argv[2] if len(sys.argv) > 2 else "&lt;user&gt;@&lt;pi-address&gt;"
 ink, W = C("#191919"), 7.3 * inch
 b = S("b", fontName="Helvetica", fontSize=10.2, leading=13.4, textColor=ink)
