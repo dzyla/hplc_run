@@ -103,3 +103,24 @@ Same method, pressure 11 bar. No detector was overloaded: 490 nm peak 84 mAU, fl
 - The fluorescence peak comes about 0.05 min after the absorbance peak: the detectors are in series.
 - 260 and 350 nm swing up and then below zero, and the absorbance spectrum is distorted below about 450 nm. That is
   typical when the sample liquid differs from the running buffer. Dilute in the running buffer to avoid it.
+
+## Wait test, 2026-12-23: four injections of the diluted fluorescein
+`hplc_run.py course --waits 1 2 3` was stopped by hand after the third of four injections. Pressure 11 bar every time.
+
+![Four injections compared](examples/fluorescein_wait_test.png)
+
+| Injection | Before it | UV 490 area (mAU s) | FLD area | FLD / UV |
+|---|---|---|---|---|
+| run 2 (by hand) | pump on for 12 min | 512 | 32.8 | 0.0641 |
+| 1 | wash 2 min | 531 | 34.3 | 0.0647 |
+| 2 | 1 min standby, pump off | 661 | 41.7 | 0.0631 |
+| 3 | 2 min standby, pump off | 663 | 42.8 | 0.0645 |
+
+- **Spectra and timing repeat:** absorbance maximum 490 nm, emission maximum 516-517 nm, UV peak at 7.1 +/- 0.2 s, fluorescence peak
+  3.4 s later. Baseline noise 0.016-0.018 mAU (UV) and 0.0003-0.0004 LU (FLD).
+- **The area rose by 25 % between injection 1 and 2** and stayed there, in both detectors. FLD / UV stayed within 1.1 %, so the
+  detectors agree and the change is in the amount that reached them. Not explained: the vial contents (mixing after dilution), the
+  injection, or the first pump restart are possible. Test: five injections in a row from a freshly mixed vial, no waits.
+- Both detectors show every 260 and 350 nm dip below zero in every run (about -26 and -15 mAU): the sample liquid is not the
+  running buffer.
+- `LampAll OFF` from the Pi works (both lamps Off within 8 s). Lamps on again after that was **not** tested here.
