@@ -64,7 +64,8 @@ if D:
     ax[2].plot(w, y, color=COL[0], lw=2); np.savetxt(f"{out}_absorbance_spectrum.csv", np.c_[w, y], "%.4f", ",", header="nm,mAU", comments="")
     ax[2].annotate(f"{at['abs'][1]:.0f} nm", at["abs"][1:], xytext=(6, 4), textcoords="offset points")
 if E:
-    t0 = a.at or (at["abs"][0] if D else E.xlabels[E.data.max(1).argmax()]); i = np.argmin(abs(E.xlabels - t0)); w = E.ylabels.astype(float); y = E.data[i]
+    m = np.where(E.xlabels > clip[-1][1] if clip else True, E.data.max(1), -1)     # the FLD peak comes after the DAD peak
+    i = np.argmin(abs(E.xlabels - a.at)) if a.at else int(m.argmax()); w = E.ylabels.astype(float); y = E.data[i]
     at["em"] = (E.xlabels[i], w[y.argmax()], y.max())
     ax[3].plot(w, y, color=COL[0], lw=2); np.savetxt(f"{out}_emission_spectrum.csv", np.c_[w, y], "%.4f", ",", header="nm,LU", comments="")
     ax[3].annotate(f"{at['em'][1]:.0f} nm", at["em"][1:], xytext=(6, 4), textcoords="offset points")

@@ -87,3 +87,13 @@ Injection, both spectra, saving and pump-off all worked.
   0.10 to about 0.34 min, during which its trace reads 0. Peak heights and areas are therefore not usable.
 - Both spectra come from the tail of the peak (about 0.35 min), where neither detector was overloaded.
 - Next time dilute about 1:200 in the running buffer.
+
+## Second injection: the same sample diluted, 2026-12-23
+Same method, pressure 11 bar. No detector was overloaded: 490 nm peak 84 mAU, fluorescence peak 4.7 LU.
+
+![Diluted fluorescein run](examples/fluorescein_diluted_plots.png)
+
+- Absorbance maximum 490 nm, emission maximum 517 nm.
+- The fluorescence peak comes about 0.05 min after the absorbance peak: the detectors are in series.
+- 260 and 350 nm swing up and then below zero, and the absorbance spectrum is distorted below about 450 nm. That is
+  typical when the sample liquid differs from the running buffer. Dilute in the running buffer to avoid it.

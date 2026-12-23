@@ -23,3 +23,4 @@
 - **First injection from the Pi worked** (fluorescein, vial 1): traces, absorbance and emission spectra copied and plotted.
 - **Added** `plot_run.py`, `copy_data.bat`, `list_data.bat` and `pc_health.bat`.
 - **Fixed:** the scheduler's time and buffer estimate now uses the chosen method, not always the SEC run.
+- **Second run** with diluted fluorescein: no overload. `plot_run.py` now takes the emission spectrum at the fluorescence peak.
