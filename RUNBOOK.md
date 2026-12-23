@@ -18,10 +18,13 @@ All commands run on the Pi, in `~/hplc-gate`. The Pi cannot see leaks, empty bot
 ## 3. Run
 Always in this order, with the same options:
 ```
-python3 hplc_run.py vials --vials 11:proteinA 12:proteinB:2 --method PI_SEC_RUN --simulate     # seconds, no instrument
+python3 hplc_run.py vials --vials 11:proteinA 12:proteinB:2 --setup column --simulate     # seconds, no instrument
 python3 hplc_run.py ... --check     # real ChemStation, nothing switched on, no injection
 python3 hplc_run.py ... --go        # real run
 ```
+Without a column: `--setup nocolumn --every 8` (one injection every 8 min). With a column the next injection follows when the
+run is over.
+
 One vial over time, either from the first injection or with waits between runs:
 ```
 python3 hplc_run.py course --vial 11 --name x --hours 0 0.75 1.5 2.25 4 8 12 16

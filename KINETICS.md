@@ -9,9 +9,12 @@ Vial 2 is the needle wash (water), so samples cannot be 1 to 10. Use 11 to 20.
 ## Three designs
 | Question | Prepare | Command |
 |---|---|---|
-| Unfolding curve, all samples at the same age | start sample 1, then the next one every 8 min | `vials --vials 11-20:gdn --method PI_FIA_TRP --every 8` |
-| Refolding kinetics, slow (minutes to hours) | start refolding in one vial | `course --vial 11 --name refold --method PI_FIA_TRP --hours 0 0.1 0.2 0.4 0.8 1.6 3.2` |
-| With and without antibody, aggregation | one vial per condition | `vials --vials 11-14:agg --method PI_SEC_RUN`, repeat later |
+| Unfolding curve, all samples at the same age | start sample 1, then the next one every 8 min | `vials --setup nocolumn --vials 11-20:gdn --every 8` |
+| Refolding kinetics, slow (minutes to hours) | start refolding in one vial | `course --setup nocolumn --vial 11 --name refold --hours 0 0.1 0.2 0.4 0.8 1.6 3.2` |
+| With and without antibody, aggregation | one vial per condition | `vials --setup column --vials 11-14:agg`, repeat later |
+
+`--every` works only without a column. With a column the next injection follows when the run before it is over (about 43 min),
+so prepare the samples 43 min apart if they must have the same age.
 
 `--every` is the time from one injection to the next, so preparing at the same interval gives every sample the same age.
 Without it the injections follow each other as fast as possible (about 5 min with the 3 min method).

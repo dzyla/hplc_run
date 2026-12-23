@@ -28,3 +28,4 @@
   started 2026-12-23.
 - **Added** `CLAUDE.md` for agents and `APPLICATIONS.md`; `RUNBOOK.md` rewritten around the scheduler.
 - **Added** vial ranges, `--every`, `PI_FIA_TRP`, `kinetics.py` and `KINETICS.md`; not yet used with a protein.
+- **Added** `--setup column|nocolumn` and the printed guide.

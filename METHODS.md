@@ -53,6 +53,7 @@ python3 hplc_run.py course --vial 11 --name mysample --waits 30 60 120  # standb
 ```
 `--hours` counts from the first injection. `--waits` counts from the end of each run: the pump is off for that time, the lamps
 too if the wait is at least `--lamp-off-after` (30 min); then warm-up if the lamps were off, wash, inject.
+`--setup column` (SEC methods, next injection when the run is over) or `--setup nocolumn` (short methods, `--every 8` allowed).
 `--start 22:30` sets the time of the first injection. The data is copied to the Pi and plotted after each run.
 
 Add `--simulate` (no instrument), `--check` (real ChemStation, nothing switched on, no injection) or `--go` (real run).

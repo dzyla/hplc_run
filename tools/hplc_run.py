@@ -6,6 +6,10 @@
   hplc_run.py course --vial 11 --name mysample --hours 0 0.75 1.5 2.25 4 8 12 16 --method PI_SEC_RUN
   hplc_run.py course --vial 11 --name mysample --waits 30 60 120           (standby minutes BETWEEN runs, then wash and inject)
 
+Two setups:  --setup column    (PI_SEC_ methods) the next injection follows when the previous run is over; --every is refused
+             --setup nocolumn  (PI_FIA_ methods) runs of minutes; --every sets the interval; wash 5 min instead of 10
+Without --setup it follows from the method.
+
 --hours counts from the first injection. --waits counts from the end of each run: pump off for that time, lamps also off
 if the wait is at least --lamp-off-after, then warm-up (only if the lamps were off), prime, inject.
 --start 22:30 makes the first injection at that time (tomorrow if it has passed). After each run the data is copied to
@@ -281,6 +285,7 @@ class Runner:
 
 def plan(a, jobs):
     run, FLOW = a.run_min, a.flow
+    print("setup:", "COLUMN fitted" if a.setup == "column" else "NO column fitted")
     print(f"method {a.method}, warm-up {a.warmup} min, prime {a.prime} min ({a.prime * FLOW:g} mL)\n inject at   vial  name")
     t = None; pump = a.prime
     print(f"          lamps on, warm up {a.warmup:g} min, then wash {a.prime * FLOW:g} mL")
@@ -316,9 +321,10 @@ def main():
     ap.add_argument("--waits", nargs="+", type=float, help="course: standby minutes between runs, instead of --hours")
     ap.add_argument("--start", help="HH:MM, Pi clock: time of the first injection")
     ap.add_argument("--no-fetch", action="store_true", help="do not copy and plot the data after each run")
-    ap.add_argument("--method", default="PI_SEC_RUN", choices=["PI_SEC_RUN", "PI_SEC_FLSPEC", "PI_FIA_FLUOR", "PI_FIA_TRP"])
+    ap.add_argument("--method", choices=["PI_SEC_RUN", "PI_SEC_FLSPEC", "PI_FIA_FLUOR", "PI_FIA_TRP"])
     ap.add_argument("--every", type=float, help="vials: minutes from one injection to the next (default: as fast as possible)")
-    ap.add_argument("--prime", type=float, default=10, help="min of flow before an injection after a pause (10 = 8 mL)")
+    ap.add_argument("--setup", choices=["column", "nocolumn"], help="what is fitted now; default method PI_SEC_RUN or PI_FIA_TRP")
+    ap.add_argument("--prime", type=float, help="min of flow before an injection after a pause (default 10 with column = 8 mL, 5 without)")
     ap.add_argument("--warmup", type=float, default=45, help="min of lamp warm-up before the prime")
     ap.add_argument("--lamp-off-after", type=float, default=30, help="lamps go off if they would stay off at least this many min")
     ap.add_argument("--max-pressure", type=float, default=30, help="bar at the pump, used only while the tubing has not been measured")
@@ -329,6 +335,12 @@ def main():
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--sim-fault", choices=["pressure", "bed"])
     a = ap.parse_args()
+    a.setup = a.setup or ("nocolumn" if (a.method or "").startswith("PI_FIA") else "column")
+    a.method = a.method or ("PI_SEC_RUN" if a.setup == "column" else "PI_FIA_TRP")
+    if a.method.startswith("PI_FIA") != (a.setup == "nocolumn"): ap.error(f"{a.method} does not fit --setup {a.setup}")
+    if a.every and a.setup == "column": ap.error("--every is for runs without a column; with one, the next injection follows when the run is over")
+    if a.every and a.mode != "vials": ap.error("--every goes with vials; for one vial over time use course --hours or --waits")
+    if a.prime is None: a.prime = 10 if a.setup == "column" else 5
     clean = lambda s: re.sub(r"[^A-Za-z0-9-]+", "-", s)[:30]
     if a.mode == "vials":
         jobs = []
