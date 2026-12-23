@@ -2,7 +2,8 @@
 
 Agilent 1260 (ChemStation C.01.04 on a Windows 7 PC) reached through a Raspberry Pi 4.
 
-**Status: reading works (status, health, method). Control commands are documented but not tested yet.**
+**Status: reading, creating methods and switching the pump work. The scheduler has passed simulation and the no-injection
+check, but has not run a real injection yet.**
 
 | File | What is in it |
 |---|---|
@@ -11,6 +12,10 @@ Agilent 1260 (ChemStation C.01.04 on a Windows 7 PC) reached through a Raspberry
 | `REFERENCE.md` | commands, macros, Python functions, every readable field |
 | `REPORT-2026-12-23.md` | instrument state, health and method on that day |
 | `tools/hplc_health.py` | read-only health and method report |
+| `tools/make_methods.py` | creates the SEC methods in ChemStation and checks them from disk |
+| `tools/hplc_run.py` | runs a list of vials, or one vial over time, with waits, warm-up and wash |
+| `tools/purge.py` | washes the solvent line with the purge valve open |
+| `METHODS.md` | the SEC methods, column limits, scheduler and time course |
 | `tools/hplc_gate.py` | sends one query or command |
 | `tools/fake_chemstation.py` | stand-in for ChemStation, to test without the instrument |
 | `macros/hplc_talk.mac` | the ChemStation side of the link |
@@ -62,6 +67,9 @@ PC:
 | Z: is gone | Samba runs only while the cable is up. `systemctl status smbd`, `ping 192.168.77.2`. |
 | Error 41276 | The name does not exist in ChemStation. |
 | Error 40989 | Wrong type: write registers without quotes, `RCPMP1Status[1]`, not `"RCPMP1Status[1]"`. |
+| Settings read back wrong, or a saved method keeps old values | ChemStation edits a copy. Run `UploadRCMethod PMP1` after loading and before reading, and `DownloadRCMethod PMP1` after editing and before `SaveMethod` (also DAD1, FLD1, ALS1, THM1). |
+| `SaveMethod` never answers | A "parameter mismatch" box is open on the PC. Click OK. |
+| "Access denied" when setting the vial | The Sample Info table is protected. Set the vial in a sequence row instead. |
 | Error 16420 | The register has no such field. List them with `hplc_health.py --fields PMP`. |
 
 After an error, `hplc_gate.py text '_ErrMsg$'` shows ChemStation's own message.

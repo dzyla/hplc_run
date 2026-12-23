@@ -7,6 +7,7 @@
   hplc_health.py --fields PMP|ALS|THM|DAD|FLD    names of all status fields of one module
 
 Only reads status registers (ObjHdrText$ / ObjHdrVal). It never switches anything.
+--method first refreshes ChemStation's readable copy of the settings (UploadRCMethod).
 Do not run it at the same time as hplc_gate.py: there is one command file, so one client at a time.
 """
 import argparse, fcntl, json, os, re, sys, time
@@ -50,6 +51,9 @@ class Link:
 
     def ask(self, cmd, wait=15):
         """Send one command; return (text, number), or None if ChemStation reports an error."""
+        if self.n == 255 and cmd != "last_cmd_no = 0":
+            self.ask("last_cmd_no = 0")   # stay below 256, or the next program's restart (256) would be ignored
+            self.n = 0
         self.n += 1
         with open(f"{DIR}/cmd", "w", encoding="utf8") as f:
             f.write(f"{self.n} {cmd}")
@@ -103,6 +107,7 @@ def main():
         out = {"method": r[0] if r else None}
         for m in NAMES:
             reg = f"RC{m}1Method[1]"
+            link.ask(f"UploadRCMethod {m}1")      # refresh ChemStation's readable copy from the loaded method
             out[m] = {**link.texts(reg, METHOD_TEXT[m]), **link.nums(reg, METHOD[m])}
         r = link.ask('response_num = TabHdrVal(RCPMP1Method[1], "Timetable", "NumberOfRows")')
         out["PMP"]["gradient_rows"] = float(r[1]) if r else None

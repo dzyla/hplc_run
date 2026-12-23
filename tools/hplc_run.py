@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Run Superdex SEC injections through ChemStation: a list of vials, or one vial over time.
+
+  hplc_run.py vials  --vials 11:lysozyme 12:bsa:2 --method PI_SEC_RUN      (vial:name[:injections])
+  hplc_run.py course --vial 11 --name mysample --hours 0 0.75 1.5 2.25 4 8 12 16 --method PI_SEC_RUN
+
+Without --go it only prints the plan. --simulate plays the whole plan in seconds, without the instrument.
+--check prepares the first injection in the real ChemStation but switches nothing on and injects nothing.
+--go runs it on the instrument. Every injection is a one-row sequence (PI_RUN.S),
+started once and never repeated automatically.
+
+Before an injection after a pause: lamps on (warm-up), then pump on for the prime, then inject. In pauses that are long
+enough, pump and lamps are off. At the end, and after any fault, pump and lamps are switched off.
+"""
+import argparse, csv, re, sys, time
+from make_methods import RUN_MIN
+
+P = "C:\\Chem32\\1\\METHODS\\"
+SEQ = "C:\\Chem32\\1\\SEQUENCE\\"
+ROW = '_SEQUENCE[1], "SeqTable1"'
+FLOW = 0.8            # mL/min, as in the PI_ methods
+TURNAROUND = 5        # min allowed for needle wash, injection, saving data and getting ready
+BUSY = ("PREPARING", "INJECTING", "RUN", "POSTRUN", "RAWDATA")
+MODS = ("PMP", "ALS", "THM", "DAD", "FLD")
+
+
+def pause(gap, a):
+    """What to switch off in a wait of `gap` minutes: (pump, lamps)."""
+    return gap > a.prime + 5, gap > a.warmup + a.prime + a.lamp_off_after
+
+
+class Fault(Exception):
+    pass
+
+
+class RealClock:
+    now = staticmethod(time.time)
+    sleep = staticmethod(time.sleep)
+
+
+class SimClock:
+    def __init__(self): self.t = time.time()
+    def now(self): return self.t
+    def sleep(self, s): self.t += s
+
+
+class SimLink:
+    """Behaves like ChemStation for the commands used here. fail='pressure' raises the pressure in the second run."""
+    def __init__(self, clock, fail=None):
+        self.c, self.fail, self.end, self.runs = clock, fail, 0, []
+        self.pump = self.lamp = False; self.vial = 1; self.meth = "OTHER.M"; self.seq = "DEF_LC.S"; self.row = {}; self.pump_min = 0; self.tp = 0
+
+    def ask(self, cmd, wait=15):
+        self.c.sleep(0.5)
+        busy = self.c.now() < self.end
+        if cmd == "RunSequence":
+            assert self.pump and self.lamp and not busy, "injected while not ready"
+            self.runs.append((self.c.now(), self.vial, cmd)); self.end = self.c.now() + RUN_MIN * 60 + 150
+        elif cmd.startswith("LoadMethod"): self.meth = re.findall(r'"([^"]*)"', cmd)[1]
+        elif cmd == "PumpAll ON": self.pump, self.tp = True, self.c.now()
+        elif cmd == "PumpAll OFF":
+            if self.pump: self.pump_min += (self.c.now() - self.tp) / 60
+            self.pump = False
+        elif cmd == "LampAll ON": self.lamp = True
+        elif cmd == "LampAll OFF": self.lamp = False
+        elif cmd.startswith("SetTabVal") and '"Vial"' in cmd: self.vial = int(cmd.split()[-1])
+        elif cmd.startswith("SetTabText"): self.row[cmd.split('"')[3]] = cmd.split('"')[5]
+        elif "TabText$" in cmd: return ("|".join(self.row.get(c, "") for c in ("Method", "SampleName")), "0")
+        elif '1, "Vial")' in cmd: return ("", str(self.vial))
+        elif "NumberOfRows" in cmd: return ("", "1")
+        elif cmd.startswith("LoadSequence"): self.seq = re.findall(r'"([^"]*)"', cmd)[1]
+        elif "_SeqFile$" in cmd: return (self.seq, "0")
+        elif "AcqStatus$" in cmd: return ("RUN" if busy else "PRERUN" if self.pump and self.lamp else "NOTREADY", "0")
+        elif "_MethodOn" in cmd: return ("1|0" if busy else "0|0", "0")
+        elif "_MethFile$" in cmd: return (self.meth, "0")
+        elif "StopTime_Time" in cmd: return ("", str(RUN_MIN))
+        elif "HighPressureLimit" in cmd: return ("", "40")
+        elif '"Pressure"' in cmd:
+            return ("", "49" if self.fail == "pressure" and len(self.runs) == 2 and busy else "20" if self.pump else "0")
+        elif "UVLampState" in cmd: return ("On|On" if self.lamp else "Off|Off", "0")
+        elif "NotReadyState_State" in cmd:
+            return ("Ready" if (self.pump and self.lamp) else "NotReady", "0")
+        elif "ErrorState_State" in cmd: return ("|".join(["NoError"] * 5), "0")
+        return ("", "0")
+
+
+class Runner:
+    def __init__(self, link, clock, args, jobs):
+        self.k, self.c, self.a, self.jobs = link, clock, args, jobs
+        self.t0 = None; self.on = {"pump": False, "lamp": False}; self.rows = []; self.stop_min = float(RUN_MIN)
+
+    def say(self, msg):
+        rel = "" if self.t0 is None else f" (t = {(self.c.now() - self.t0) / 60:.1f} min)"
+        print(time.strftime("%m-%d %H:%M:%S", time.localtime(self.c.now())) + rel, msg, flush=True)
+
+    def ask(self, cmd, wait=20):
+        try:
+            return self.k.ask(cmd, wait=wait)
+        except SystemExit as e:
+            raise Fault(f"no answer to: {cmd}") from e
+
+    def text(self, e):
+        r = self.ask("response$ = " + e)
+        if not r: raise Fault(f"cannot read {e}")
+        return r[0]
+
+    def num(self, e):
+        r = self.ask("response_num = " + e)
+        if not r: raise Fault(f"cannot read {e}")
+        return float(r[1])
+
+    def do(self, cmd):
+        if not self.ask(cmd, wait=60): raise Fault(f"ChemStation refused: {cmd}")
+
+    def active(self):
+        return self.text('VAL$(_MethodOn) + "|" + VAL$(_SequenceOn)') != "0|0" or self.text("AcqStatus$") in BUSY
+
+    def check(self):
+        errs = self.text(' + "|" + '.join(f'ObjHdrText$(RC{m}1Status[1], "ErrorState_State")' for m in MODS)).split("|")
+        bad = [m for m, e in zip(MODS, errs) if e != "NoError"]
+        if bad: raise Fault("module error: " + ", ".join(bad))
+        p = self.num('ObjHdrVal(RCPMP1Status[1], "Pressure")')
+        if p > self.a.max_pressure: raise Fault(f"pressure {p:.0f} is above {self.a.max_pressure:g}")
+        return p
+
+    def switch(self, what, on):
+        if self.on[what] != on:
+            self.do(f"{'PumpAll' if what == 'pump' else 'LampAll'} {'ON' if on else 'OFF'}")
+            self.on[what] = on; self.say(f"{what} {'on' if on else 'off'}")
+
+    def wait_until(self, t):
+        while (left := t - self.c.now()) > 0:
+            self.c.sleep(min(left, 30))
+            if self.on["pump"]: self.check()
+
+    def ready(self):
+        end = self.c.now() + 15 * 60
+        while self.c.now() < end:
+            if all(self.text(f'ObjHdrText$(RC{m}1Status[1], "NotReadyState_State")') == "Ready" for m in ("PMP", "ALS", "DAD", "FLD")):
+                return
+            self.c.sleep(10)
+        raise Fault("modules not ready after 15 min")
+
+    def fill_row(self, vial, name):
+        """Put one injection in PI_RUN.S and read it back."""
+        self.do(f'LoadSequence "{SEQ}", "PI_RUN.S"')
+        if self.text("_SeqFile$").upper() != "PI_RUN.S": raise Fault("PI_RUN.S did not load")
+        if self.num(f'TabHdrVal({ROW}, "NumberOfRows")') != 1: raise Fault("PI_RUN.S must have exactly one row")
+        self.do(f'SetTabVal {ROW}, 1, "InjVial", 1')
+        self.do(f'SetTabVal {ROW}, 1, "Vial", {vial}')
+        self.do(f'SetTabText {ROW}, 1, "Method", "{self.a.method}"')
+        self.do(f'SetTabText {ROW}, 1, "SampleName", "{name}"')
+        self.do(f'SaveSequence "{SEQ}", "PI_RUN.S"')
+        got = self.num(f'TabVal({ROW}, 1, "Vial")'), self.text(f'TabText$({ROW}, 1, "Method") + "|" + TabText$({ROW}, 1, "SampleName")')
+        if got != (vial, f"{self.a.method}|{name}"): raise Fault(f"the sequence row is not what was written: {got}")
+
+    def load_method(self):
+        self.do(f'LoadMethod "{P}", "{self.a.method}.M"')
+        if self.text("_MethFile$").upper() != f"{self.a.method}.M".upper(): raise Fault("the method did not load")
+        for m in ("PMP", "DAD", "FLD"): self.do(f"UploadRCMethod {m}1")      # otherwise old values are read
+        from make_methods import settings
+        for (m, k), v in settings(self.a.method + ".M").items():
+            if (g := self.num(f'ObjHdrVal(RC{m}1Method[1], "{k}")')) != v and not self.a.simulate:
+                raise Fault(f"{m}.{k} is {g:g} in the method, expected {v:g}")
+        self.stop_min = self.num('ObjHdrVal(RCPMP1Method[1], "StopTime_Time")')
+
+    def try_out(self):
+        """Everything up to the first injection, without switching anything on."""
+        seq, meth = self.text("_SeqFile$"), self.text("_MethFile$")
+        self.load_method(); self.fill_row(self.jobs[0]["vial"], self.jobs[0]["name"] + "_check")
+        p = self.check()
+        self.say(f"check passed: method {self.a.method} loads ({self.stop_min:g} min), vial {self.jobs[0]['vial']} set, no module errors, pressure {p:.0f}")
+        self.do(f'LoadSequence "{SEQ}", "{seq}"'); self.do(f'LoadMethod "{P}", "{meth}"')
+        self.say(f"put back: {self.text('_MethFile$')}, {self.text('_SeqFile$')}; pump {self.text('ObjHdrText$(RCPMP1Status[1], "RunState")')}")
+
+    def inject(self, job, due):
+        now = self.c.now()
+        name = f'{job["name"]}_v{job["vial"]}_{time.strftime("%y%m%d-%H%M", time.localtime(now))}'
+        self.fill_row(job["vial"], name)
+        self.ready(); p = self.check()
+        lamps = self.text('ObjHdrText$(RCDAD1Status[1], "UVLampState") + "|" + ObjHdrText$(RCFLD1Status[1], "Lamp_State")')
+        if lamps != "On|On": raise Fault(f"lamps are not both on (UV|fluorescence: {lamps})")
+        now = self.c.now()
+        self.t0 = self.t0 or now
+        self.say(f'injecting vial {job["vial"]} as {name}, pressure {p:.0f}')
+        # sent once; a missing answer must never lead to a second injection
+        r = self.ask("RunSequence", wait=(self.stop_min + 20) * 60)
+        if r is None: raise Fault("ChemStation refused to start the run")
+        end = self.c.now() + 5 * 60; started = self.c.now() - now > 120       # it may answer only when the run is over
+        while not started and self.c.now() < end:
+            started = self.active(); self.c.sleep(5)
+        if not started: raise Fault("the run did not start; check the ChemStation screen")
+        end = now + (self.stop_min + 15) * 60
+        while self.active():
+            if self.c.now() > end: raise Fault("the run did not finish in time")
+            self.check(); self.c.sleep(15)
+        self.rows.append([name, job["vial"], job["name"], "" if due is None else round((due - self.t0) / 60, 1),
+                          round((now - self.t0) / 60, 1), time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now))])
+        self.say("run finished")
+
+    def run(self):
+        a = self.a
+        if self.active(): raise Fault("a run or sequence is active already")
+        self.load_method()
+        lead = (a.warmup + a.prime) * 60
+        start = self.c.now() + lead
+        for i, job in enumerate(self.jobs):
+            due = None if job["at"] is None else (start if self.t0 is None else self.t0 + job["at"] * 60)
+            if i == 0: due = start
+            if due is not None and not self.on["pump"]:
+                if not self.on["lamp"]:
+                    self.wait_until(due - lead); self.switch("lamp", True)
+                self.wait_until(due - a.prime * 60)
+                self.switch("pump", True); self.say(f"prime: {a.prime} min, {a.prime * FLOW:g} mL")
+            if due is not None: self.wait_until(due)
+            self.inject(job, due)
+            nxt = self.jobs[i + 1] if i + 1 < len(self.jobs) else None
+            if nxt and nxt["at"] is not None:
+                pump_off, lamp_off = pause((self.t0 + nxt["at"] * 60 - self.c.now()) / 60, a)
+                if pump_off: self.switch("pump", False)
+                if lamp_off: self.switch("lamp", False)
+
+    def off(self):
+        for w, cmd in (("pump", "PumpAll OFF"), ("lamp", "LampAll OFF")):
+            try:
+                self.do(cmd); self.on[w] = False; self.say(f"{w} off")
+            except Fault as e:
+                self.say(f"!!! COULD NOT SWITCH {w.upper()} OFF ({e}). Go to the instrument.")
+
+    def log(self):
+        d = "/srv/hplc/data" if not self.a.simulate else "/tmp"
+        f = f"{d}/run_{time.strftime('%Y%m%d-%H%M%S')}.csv"
+        with open(f, "w", newline="") as h:
+            csv.writer(h).writerows([["data_name", "vial", "sample", "planned_min", "actual_min", "injected_at"], *self.rows])
+        self.say(f"log: {f}")
+
+
+def plan(a, jobs, run=RUN_MIN):
+    print(f"method {a.method}, warm-up {a.warmup} min, prime {a.prime} min ({a.prime * FLOW:g} mL)\n inject at   vial  name")
+    t = None; pump = a.prime
+    print(f"          lamps on, warm up {a.warmup:g} min, then wash {a.prime * FLOW:g} mL")
+    for j in jobs:
+        want = 0 if t is None else j["at"]
+        free = 0 if t is None else t + run + TURNAROUND
+        at = free if want is None else max(want, free)
+        if t is not None:
+            gap = at - t - run
+            pump_off, lamp_off = pause(gap, a)
+            if lamp_off: print(f"          long wait {gap:.0f} min: pump and lamps off, then warm up {a.warmup:g} min and wash {a.prime * FLOW:g} mL")
+            elif pump_off: print(f"          short wait {gap:.0f} min: pump off, lamps stay on, then wash {a.prime * FLOW:g} mL")
+            pump += a.prime if pump_off else gap
+        late = f"   (wanted {want:g} min; the previous run is still busy)" if want is not None and at > want else ""
+        print(f"{at / 60:6.2f} h  {j['vial']:5d}  {j['name']}{late}")
+        pump += run; t = at
+    print("          end: pump and lamps off")
+    print(f"total {(t + run) / 60:.1f} h after the first injection, about {pump * FLOW:.0f} mL buffer, "
+          f"{len(jobs)} injections. First injection {a.warmup + a.prime} min after starting.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("mode", choices=["vials", "course"])
+    ap.add_argument("--vials", nargs="+", default=[], help="vial:name[:injections]")
+    ap.add_argument("--vial", type=int); ap.add_argument("--name", default="sample")
+    ap.add_argument("--hours", nargs="+", type=float, default=[0, 0.75, 1.5, 2.25, 4, 8, 12, 16])
+    ap.add_argument("--method", default="PI_SEC_RUN", choices=["PI_SEC_RUN", "PI_SEC_FLSPEC"])
+    ap.add_argument("--prime", type=float, default=10, help="min of flow before an injection after a pause (10 = 8 mL)")
+    ap.add_argument("--warmup", type=float, default=45, help="min of lamp warm-up before the prime")
+    ap.add_argument("--lamp-off-after", type=float, default=30, help="lamps go off if they would stay off at least this many min")
+    ap.add_argument("--max-pressure", type=float, default=30, help="bar at the pump; stop above this (the methods stop the pump at 40)")
+    ap.add_argument("--go", action="store_true"); ap.add_argument("--simulate", action="store_true")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--sim-fault", choices=["pressure"])
+    a = ap.parse_args()
+    clean = lambda s: re.sub(r"[^A-Za-z0-9-]+", "-", s)[:30]
+    if a.mode == "vials":
+        jobs = []
+        for v in a.vials:
+            x = v.split(":")
+            if len(x) not in (2, 3): ap.error(f"use vial:name[:injections], not {v}")
+            for i in range(int(x[2]) if len(x) == 3 else 1):
+                jobs.append({"vial": int(x[0]), "name": clean(x[1]) + (f"-{i + 1}" if len(x) == 3 else ""), "at": None})
+    else:
+        if a.vial is None: ap.error("course needs --vial")
+        if a.hours != sorted(a.hours) or a.hours[0] != 0: ap.error("--hours must start at 0 and go up")
+        jobs = [{"vial": a.vial, "name": f"{clean(a.name)}-{h:g}h".replace(".", "p"), "at": h * 60} for h in a.hours]
+    if not jobs or any(not 1 <= j["vial"] <= 100 for j in jobs): ap.error("vials must be 1 to 100")
+    plan(a, jobs)
+    if not (a.go or a.simulate or a.check): return print("Plan only. Add --simulate or --check to test it, --go to run it.")
+    if a.simulate: clock = SimClock(); link = SimLink(clock, a.sim_fault)
+    else:
+        from hplc_health import Link
+        clock = RealClock(); link = Link()
+    r = Runner(link, clock, a, jobs); code = 0; begun = False
+    try:
+        if r.active(): raise Fault("a run or sequence is active already: nothing was sent")
+        if a.check: return r.try_out()
+        begun = True; r.run()
+    except (Fault, KeyboardInterrupt, AssertionError) as e:
+        code = 1; r.say(f"STOPPED: {e or 'interrupted'}")
+    if begun: r.off(); r.log()
+    if a.simulate:
+        print(f"simulated: {len(link.runs)} injections, pump {link.pump_min:.0f} min, pump on: {link.pump}, lamp on: {link.lamp}")
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

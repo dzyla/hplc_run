@@ -11,3 +11,7 @@
 - **Added** the runbook, reference and first instrument report.
 - `pi-setup/hplc-net.sh` in this repository also writes the oplocks lines and installs the cable hook. This version has
   not been run yet; the running Pi was set up with an earlier one.
+- **Added** `make_methods.py`, `hplc_run.py`, `purge.py` and `METHODS.md`; three SEC methods created and checked.
+- **Found:** `LoadMethod` does not refresh the readable settings, and `SaveMethod` ignores edits that were not sent with
+  `DownloadRCMethod`. A first check compared edits with themselves and passed wrongly; it now loads another method first.
+- **Fixed:** the link stopped accepting a new program after more than 255 commands in one session.
