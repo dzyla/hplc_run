@@ -1,0 +1,78 @@
+# hplc_run: an Agilent 1260 HPLC through a Raspberry Pi
+
+Agilent 1260 (ChemStation C.01.04 on a Windows 7 PC) reached through a Raspberry Pi 4.
+
+**Status: reading works (status, health, method). Control commands are documented but not tested yet.**
+
+| File | What is in it |
+|---|---|
+| `README.md` | this file: the link, setup, faults, security |
+| `RUNBOOK.md` | daily use: start, check, run, stop, shut down |
+| `REFERENCE.md` | commands, macros, Python functions, every readable field |
+| `REPORT-2026-12-23.md` | instrument state, health and method on that day |
+| `tools/hplc_health.py` | read-only health and method report |
+| `tools/hplc_gate.py` | sends one query or command |
+| `tools/fake_chemstation.py` | stand-in for ChemStation, to test without the instrument |
+| `macros/hplc_talk.mac` | the ChemStation side of the link |
+| `pi-setup/` | cable, firewall and Samba setup for the Pi |
+| `CHANGELOG.md` | what was changed and why |
+
+## The link
+```
+you -- Tailscale -- Pi (wlan0) eth0 192.168.77.1 --cable-- 192.168.77.2 Windows 7 PC (ChemStation) -- HPLC modules
+```
+The Pi is not wired to the HPLC. It talks to ChemStation through two files in a shared folder:
+
+1. The Pi writes `<number> <command>` to `/srv/hplc/comm/cmd` (on the PC: `Z:\comm\cmd`).
+2. The macro `hplc_talk.mac` reads it about twice a second. If the number is higher than the last one, it runs the command.
+3. ChemStation writes `ACK`, the answer and `DONE` (or `ERROR`) to `/srv/hplc/comm/reply`, in UTF-16.
+
+There is one command file, so **use one program at a time**. Two at once overwrite each other's commands.
+
+## Setup
+Pi (Raspberry Pi OS / Debian). The rest of the documentation assumes the tools are in `~/hplc-gate`:
+```
+git clone https://github.com/dzyla/hplc_run.git
+mkdir -p ~/hplc-gate && cp hplc_run/tools/*.py ~/hplc-gate/
+python3 -m venv ~/hplc-gate/venv
+~/hplc-gate/venv/bin/pip install pychemstation==0.10.13
+sudo bash hplc_run/pi-setup/hplc-net.sh        # read it first: it replaces /etc/samba/smb.conf
+sudo smbpasswd -a hplc                         # the password the PC uses for the share
+cp hplc_run/macros/hplc_talk.mac /srv/hplc/macros/    # log out and in first, for the new group
+```
+The share needs `oplocks = no` and `level2 oplocks = no` under `[hplc]` (the script writes them). Without them Windows
+keeps reading a cached `cmd` and never sees commands from the Pi.
+
+PC:
+1. Network port to the Pi: 192.168.77.2, mask 255.255.255.0, no gateway, no DNS. Do not touch the HPLC's connection.
+2. `net use Z: \\192.168.77.1\hplc /user:hplc /persistent:yes`
+3. ChemStation command line: `macro "Z:\macros\hplc_talk.mac"`, then `HPLCTalk_Run`.
+   To load it with ChemStation, put both lines in `user.mac` in `C:\Chem32\CORE\` (not tested here).
+4. Remote Desktop (not tested): `ssh -N -L 3390:192.168.77.2:3389 <user>@<pi-address>`, then connect to localhost:3390.
+   The PC account needs a password, and the PC firewall should allow RDP from 192.168.77.1 only.
+
+## Faults
+| What you see | Cause and fix |
+|---|---|
+| Syntax error when loading the macro | The file must end with a complete CRLF after the last `EndMacro`. A lone CR there caused this on 2026-12-23. Use straight quotes around the path. |
+| `cmd` and `reply` exist, but no answers | Windows is reading a cached `cmd`. Check the two `oplocks` lines above. |
+| `comm` is empty | `HPLCTalk_Run` has not been run. |
+| "No answer from ChemStation" | Look at the ChemStation screen for a dialog or error. Check `Z:` opens in Explorer, then `HPLCTalk_Run` again. |
+| "Cannot terminate CP while it is busy" | The loop is still running. Send `Exit` from the Pi first (see RUNBOOK). |
+| Z: is gone | Samba runs only while the cable is up. `systemctl status smbd`, `ping 192.168.77.2`. |
+| Error 41276 | The name does not exist in ChemStation. |
+| Error 40989 | Wrong type: write registers without quotes, `RCPMP1Status[1]`, not `"RCPMP1Status[1]"`. |
+| Error 16420 | The register has no such field. List them with `hplc_health.py --fields PMP`. |
+
+After an error, `hplc_gate.py text '_ErrMsg$'` shows ChemStation's own message.
+
+## Security
+- The macro runs **any** command found in `cmd`. Whoever can write there controls ChemStation.
+- Windows 7 gets no security updates, so keep it on the private cable. Do not enable IP forwarding or
+  `tailscale up --advertise-routes` on the Pi.
+- A NetworkManager hook stops Samba when the cable is down, because Tailscale's firewall rule bypasses ufw.
+- Your IT department may need to approve controlling a lab PC this way.
+
+## Credits
+`macros/hplc_talk.mac` comes from [pychemstation](https://gitlab.com/heingroup/device-api/pychemstation) (Hein lab),
+which credits the Cronin Group (CC BY 4.0). Changed here: the file paths, a header line and the line endings.

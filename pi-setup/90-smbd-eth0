@@ -1,0 +1,8 @@
+#!/bin/sh
+# the share exists only while the cable to the Windows PC is up (Tailscale lets everything on the tailnet past ufw)
+[ "$1" = "eth0" ] || exit 0
+case "$2" in
+  up) systemctl restart smbd ;;
+  down) systemctl stop smbd ;;
+esac
+exit 0
