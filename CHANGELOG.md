@@ -32,3 +32,5 @@
 - **Added** `experiment.py` (samples x measurements x timing, `EX340>EM` picks the emission wavelength from an excitation scan),
   scan methods named by wavelength, `make_methods.py --verify`, excitation support in `plot_run.py`. Simulated only.
 - **Changed:** `hplc_run.py` takes the method of each injection, refuses methods not verified on the PC, checks the plan's methods first.
+- **Added** `tests/run_tests.py` (29 checks, 3 s, simulator only; three deliberate breaks of safety features were caught) and a GitHub
+  workflow that runs it. Every run now writes a JSON record (options, method settings, injections, events) and a pressure trace.

@@ -24,7 +24,7 @@ started once and never repeated automatically.
 Before an injection after a pause: lamps on (warm-up), then pump on for the prime, then inject. In pauses that are long
 enough, pump and lamps are off. At the end, and after any fault, pump and lamps are switched off.
 """
-import argparse, csv, os, re, subprocess, sys, time
+import argparse, csv, json, os, re, subprocess, sys, time
 from make_methods import on_pc, settings
 import pressure_test
 
@@ -102,11 +102,12 @@ class SimLink:
 class Runner:
     def __init__(self, link, clock, args, jobs):
         self.k, self.c, self.a, self.jobs = link, clock, args, jobs
-        self.t0 = None; self.on = {"pump": False, "lamp": False}; self.rows = []; self.cal = args.cal; self.stop_min = 40.0; self.last = 0; self.group_t = 0
+        self.t0 = None; self.on = {"pump": False, "lamp": False}; self.rows = []; self.cal = args.cal; self.stop_min = 40.0; self.last = 0; self.group_t = 0; self.events = []; self.trace = []
 
     def say(self, msg):
         rel = "" if self.t0 is None else f" (t = {(self.c.now() - self.t0) / 60:.1f} min)"
-        print(time.strftime("%m-%d %H:%M:%S", time.localtime(self.c.now())) + rel, msg, flush=True)
+        line = time.strftime("%m-%d %H:%M:%S", time.localtime(self.c.now())) + rel + " " + msg
+        self.events.append(line); print(line, flush=True)
 
     def ask(self, cmd, wait=20):
         try:
@@ -135,6 +136,7 @@ class Runner:
         bad = [m for m, e in zip(MODS, errs) if e != "NoError"]
         if bad: raise Fault("module error: " + ", ".join(bad))
         p = self.num('ObjHdrVal(RCPMP1Status[1], "Pressure")')
+        if self.on["pump"]: self.trace.append((self.c.now(), p))
         if self.cal:
             f = self.num('ObjHdrVal(RCPMP1Status[1], "Flow")'); inlet, bed = p - self.cal[0] * f, p - self.cal[1] * f
             if inlet > self.a.max_inlet: raise Fault(f"column inlet at {inlet:.0f} bar (pump {p:.0f}), limit {self.a.max_inlet:g}")
@@ -296,6 +298,15 @@ class Runner:
         with open(f, "w", newline="") as h:
             csv.writer(h).writerows([["data_name", "vial", "sample", "planned_min", "actual_min", "injected_at"], *self.rows])
         self.say(f"log: {f}")
+        used = list(dict.fromkeys([j["method"] for j in self.jobs] + getattr(self.a, "extra_methods", [])))
+        keep = {k: v for k, v in vars(self.a).items() if isinstance(v, (str, int, float, bool, list, tuple, type(None)))}
+        with open(f[:-4] + ".json", "w") as h:        # everything needed to repeat or to question this run
+            json.dump({"written": time.strftime("%Y-%m-%d %H:%M:%S"), "options": keep, "tubing_calibration": self.a.cal,
+                       "injections": [dict(zip(("data_name", "vial", "sample", "planned_min", "actual_min", "injected_at"), r)) for r in self.rows],
+                       "method_settings": {m: {f"{a}.{b}": v for (a, b), v in settings(m + ".M").items()} for m in used if _defined(m)},
+                       "pressure_bar": {"n": len(self.trace), "max": max((p for _, p in self.trace), default=None)}, "events": self.events}, h, indent=1, default=str)
+        with open(f[:-4] + "_pressure.csv", "w", newline="") as h:
+            csv.writer(h).writerows([["time", "bar"], *[(time.strftime("%H:%M:%S", time.localtime(t)), round(p, 2)) for t, p in self.trace]])
 
 
 def plan(a, jobs):
@@ -346,6 +357,11 @@ def options(ap):
     ap.add_argument("--go", action="store_true"); ap.add_argument("--simulate", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--sim-fault", choices=["pressure", "bed"])
+
+
+def _defined(m):
+    try: settings(m + ".M"); return True
+    except KeyError: return False
 
 
 def clean(s, n=30): return re.sub(r"[^A-Za-z0-9-]+", "-", s)[:n]

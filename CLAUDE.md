@@ -61,6 +61,12 @@ L.ask('response_num = ObjHdrVal(RCPMP1Status[1], "Pressure")')  # None means Che
 ```
 A command that never answers calls `sys.exit`: usually a box is open on the PC.
 
+## Tests
+`~/hplc-gate/venv/bin/python tests/run_tests.py` (3 s, no instrument): scheduler, experiment builder, pressure and lamp protections,
+fits, scan ranges. Run it after every change to `hplc_run.py`, `experiment.py` or `make_methods.py`, and add a case for every new rule.
+GitHub runs it on every push. A change that makes a test fail is wrong until proven otherwise: the tests encode safety rules.
+Every run writes `run_<date>.json` (options, method settings, injections, events) and `run_<date>_pressure.csv` to `/srv/hplc/data`.
+
 ## Before a real run
 `hplc_run.py` and `experiment.py` refuse any method that is not recorded in `~/hplc-gate/methods_on_pc.json` (local state, not in
 git). Create it with `make_methods.py --write NAME.M` (one OK click on the PC), then `make_methods.py --verify`. Scan methods are
@@ -90,4 +96,4 @@ named by wavelength: `PI_FIA_EM295`, `PI_FIA_EX340` (EXPERIMENTS.md).
   no-reply address.
 - State what was tested on the instrument and what only in the simulator. Record changes in `CHANGELOG.md`.
 
-Read next: `RUNBOOK.md`, `METHODS.md`, `REFERENCE.md`, `REMOTE-DESKTOP.md`.
+Read next: `EXPERIMENTS.md`, `RUNBOOK.md`, `METHODS.md`, `REFERENCE.md`, `REMOTE-DESKTOP.md`.

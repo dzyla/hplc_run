@@ -27,6 +27,7 @@ plotted. No column has been used yet. Test status of each part: `CHANGELOG.md`.*
 | `tools/experiment.py` | combines vials, measurements and timing; can pick the emission wavelength from an excitation scan |
 | `tools/kinetics.py` | compares a series of injections, with fits |
 | `tools/make_quickstart.py` | makes the printed guide |
+| `tests/run_tests.py` | 29 checks in the simulator; run by GitHub on every push |
 | `tools/purge.py` | washes the solvent line with the purge valve open |
 | `METHODS.md` | the SEC methods, column limits, scheduler and time course |
 | `tools/hplc_gate.py` | sends one query or command |
