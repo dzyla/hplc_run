@@ -20,6 +20,20 @@ so prepare the samples 43 min apart if they must have the same age.
 Without it the injections follow each other as fast as possible (about 5 min with the 3 min method).
 Always write down the mixing times: the log has the injection times.
 
+## Fast series without a column (tested 2026-12-23)
+Scan methods take a flow and a run time in their name: `PI_FIA_EM280_F08_T10` = 0.8 mL/min, 1.0 min (`_F` tenths of mL/min, 0.2 to 0.8; `_T` tenths of min, 0.5 to 3; no column only).
+`PI_FIA_EM280_F04_T15` is 0.4 mL/min, 1.5 min. Make them with `make_methods.py --write NAME.M` (one OK click).
+
+```
+python3 hplc_run.py vials --setup nocolumn --vials 1:name:4 --method PI_FIA_EM280_F08_T10 --fetch-at-end --go
+```
+- Measured cycle, injection to injection: **157 s** = 89 s sampler and detector preparation (draw, needle wash, inject) + 61 s run + 7 s saving.
+  The scheduler adds about 20 s (15 s polling, setup). The preparation cannot overlap the previous run.
+- The peak at 0.4 mL/min is back to 1 % after 34 s and 0.1 % after 54 s (fluorescence); the absorbance tail is longer (80 s). 23 bar at 0.8 mL/min.
+- `--fetch-at-end` copies nothing between runs; `macros/copy_all.bat` copies every new run folder afterwards and plots each into `data/figures/<sample>.png`.
+- Needle wash (vial 2) is on in every method. A separate port flush was not found for this sampler.
+- A single injection gives one spectrum from a 6 s peak; the repeatability of a series from one vial is **not yet measured** (see NEXT.md).
+
 ## Limits
 - **Fast phases are missed.** The first point is minutes after mixing. Milliseconds to seconds need stopped flow.
 - **The sample is diluted on the way.** With 20 uL at 0.4 mL/min the top of the peak held about half the vial's concentration

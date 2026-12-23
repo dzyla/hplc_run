@@ -13,6 +13,7 @@ plotted. No column has been used yet. Test status of each part: `CHANGELOG.md`.*
 | `APPLICATIONS.md` | experiments this HPLC can do for protein work |
 | `EXPERIMENTS.md` | samples x measurements x timing, scan methods named by wavelength |
 | `KINETICS.md` | refolding, unfolding and aggregation series |
+| `NEXT.md` | where the last session stopped and what to do next |
 | `HPLC-quick-guide.pdf` | two pages to print and keep at the instrument |
 | `RUNBOOK.md` | daily use: start, check, run, stop, shut down |
 | `REFERENCE.md` | commands, macros, Python functions, every readable field |

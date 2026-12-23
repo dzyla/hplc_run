@@ -45,7 +45,8 @@ python3 pressure_test.py before|total  # tubing pressure, NO column
 venv/bin/python plot_run.py "/srv/hplc/data/PI_RUN .../001-0101.D" --to 1
 ```
 `experiment.py` needs numpy and rainbow: start it with `venv/bin/python`, not `python3`. `hplc_run.py` only prints the plan without a flag. Always go `--simulate`, then `--check`, then `--go`.
-`--setup column` or `--setup nocolumn` says what is fitted: always pass it, and ask the user if unsure. More options: `--start 22:30`, `--keep-lamps`, `--prime`, `--warmup`, `--lamp-off-after`, `--no-fetch`. Start long runs in `tmux`.
+`--setup column` or `--setup nocolumn` says what is fitted: always pass it, and ask the user if unsure. More options: `--start 22:30`, `--keep-lamps`, `--prime`, `--warmup`, `--lamp-off-after`, `--no-fetch`, `--fetch-at-end` (fast series, copy everything afterwards), `--ignore-oven` (skip only the column oven in the module check; ChemStation itself still stops on an oven error). Start long runs in `tmux`; `experiment.py` needs `venv/bin/python`.
+Fast series without a column: `python3 hplc_run.py vials --setup nocolumn --vials 1:name:4 --method PI_FIA_EM280_F08_T10 --fetch-at-end` (see KINETICS.md). **Read `NEXT.md` first: it says where the last session stopped.**
 
 Methods: `PI_SEC_RUN` (0.8 mL/min, 40 min, UV 280/260/350, FLD 280/340), `PI_SEC_FLSPEC` (same with emission spectra),
 `PI_SEC_PRIME`, `PI_FIA_FLUOR` (fluorescein, no column, 0.4 mL/min, 5 min), `PI_PURGE` (only for purge.py),
@@ -86,6 +87,7 @@ named by wavelength: `PI_FIA_EM295`, `PI_FIA_EX340` (EXPERIMENTS.md).
 - The PC's clock and the Pi's differ in time zone and by minutes. Data folders carry the PC's time.
 - Macro files need CRLF and a complete line ending after the last `EndMacro`.
 - `reply` is UTF-16. The share needs `oplocks = no`, or Windows never sees new commands.
+- **A run that ends sooner than its stop time was aborted.** ChemStation's `RUN.LOG` in the `.D` folder says why ("Instrument Error - Method/Sequence stopped"). The scheduler stops on it and never sends a second start. The column oven once reported "Left fan failed" for a few minutes and aborted a start; it cleared by itself.
 - DAD "UV lamp not ready, Lamp tag not ready" and the lamp will not light: switch the DAD off for two minutes and on. It is the
   network interface, so all modules go offline meanwhile. Afterwards the macro may need `HPLCTalk_Run`.
 - DAD above about 1500 mAU is not linear. An overloaded FLD reports **0**, not a high value; its spectra stop at 12800 LU.
